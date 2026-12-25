@@ -7,7 +7,7 @@ game/session lifecycle, scoring, Redis-backed live state, and report/CSV generat
 ## Contents
 - `__init__.py` — empty, package marker.
 - `auth_service.py` — password hashing (bcrypt), RS256 JWT create/decode (access/refresh/temp
-  tokens), auto-generated ephemeral signing keys when none are configured, user lookup/creation
+  tokens), one cached parsed signing key per worker, auto-generated ephemeral signing keys when none are configured, user lookup/creation
   (by username, netid via OAuth2, or guest email).
 - `bootstrap.py` — one-time admin-user creation on startup from `ADMIN_USERNAME`/`ADMIN_PASSWORD`,
   retrying until the DB schema exists (migrations applied).
@@ -37,17 +37,18 @@ game/session lifecycle, scoring, Redis-backed live state, and report/CSV generat
   (flush only: any failure rolls the whole import back).
 - `course_map.py` — T4 migration planning/check logic on a sync connection (raw SQL, works on
   the pre-004 schema); used by `scripts/plan_game_courses.py` and migration `004`.
+- `live_rooms.py` — atomically reserves room slots and counts live rooms and occupied seats. `metrics.py` aggregates worker observations through Redis.
 - `game_service.py` — room code generation, session lifecycle (create_room takes the course
   from the quiz; `start_game` and `complete_game` are compare-and-set; `end_room` is the one way
   to end an active room and then calls `room_ended_listeners`), question snapshots
   (`session_questions`, `load_snapshot`, `mark_question_asked`; `create_room` also copies the
   quiz's `max_players` into the room blob, where the gateway reads the limit), player authorization against
-  the course roster, scoring (`calculate_score`), answer recording (`record_answer` raises
+  the course roster, scoring (`calculate_score`), answer recording (`record_answers` raises
   `ConflictError` if the room ended mid-insert, incl. the FK `IntegrityError` when an empty
   room was removed; any other `IntegrityError` is a generic "Could not record answer"; and
   "Question is closed" when its `still_open` callback, checked after the flush, says the
   question was locked or left QUESTION meanwhile — rolled back before any Redis update; the
-  Redis score/distribution updates come before the caller's commit, and `revert_answer` undoes
+  Redis score/distribution updates come before the commit, and `apply_scores(undo=True)` reverses
   them if that commit fails),
   `wait_for_answer_writes` (exclusive locking read of the session row, then commit: waits for
   answer inserts in flight, which hold a shared lock on that row until they commit), leaderboard, game-over
@@ -84,10 +85,9 @@ game/session lifecycle, scoring, Redis-backed live state, and report/CSV generat
   host presence shared by all workers (`add_host_socket` / `remove_host_socket` /
   `host_connected` on `session:{id}:hosts`, and the `host_away` mark set while a grace period
   runs), current question, per-question answered sets
-  (`claim_answer` is the atomic SADD claim of a player's one answer, `release_answer` undoes it),
-  answer-distribution counters (`decrement_answer_dist` for `revert_answer`), a short per-player
-  lock (`lock:player:{id}:{user_id}`, same SET NX scheme) around both read-modify-writes of the
-  player JSON (`update_player_score`, `set_player_connected`), `claim_advance` (a 5 s SET NX key that lets only one
+  (`claim_answers` pipelines one atomic SADD per submission, `release_answers` removes failed claims),
+  Lua updates of player JSON (`apply_scores` updates scores and distribution counters together,
+  `set_player_connected` updates presence without losing a concurrent score), `claim_advance` (a 5 s SET NX key that lets only one
   `host_advance` from a given phase/question index through), and the room-state lock:
   `room_state_lock` (async context manager, `SET lock:room:{code} <token> NX PX 3000`, retry
   with backoff up to `ROOM_LOCK_WAIT_S` (4 s, read at call time), compare-and-delete Lua
@@ -127,9 +127,9 @@ or `routers/`.
   each selected index once.
 - `fill_in_the_blank` grading uses `rapidfuzz` Levenshtein distance against `acceptedAnswers`
   with a configurable `editDistance` tolerance — near-miss spelling can score as correct.
-- `game_service.create_room`'s `MAX_ROOMS` cap counts Redis keys matching `room:*` filtered to
-  an 11-char key length — i.e. it's implicitly tied to 6-character room codes. Changing the code
-  length silently disables the cap. It's also a blocking `KEYS` scan on every room creation.
+- `create_room` reserves a slot in Redis before committing the SQL session and
+  promotes the reservation to LOBBY after commit. A worker crash leaves at most
+  a 30-second reservation. Admission prunes expired and completed rooms.
 - `start_game`, `complete_game`, and `end_room` commit explicitly (end_room must commit before
   clearing Redis and notifying). `fresh_session_status` commits first so its read escapes the
   REPEATABLE READ snapshot — the gateway uses it before Redis writes.
@@ -139,12 +139,12 @@ or `routers/`.
   its `_extract_answer_key`, chart selection, and type badge — a `multi_select` question in the
   HTML report gets no chart and a raw type string as its badge. Answer-distribution keys are
   derived per type in one place, `_answer_dist_keys` (fill-in text through `normalize_fill_in`,
-  multi_select each option once), used by `record_answer` (Redis) and `get_host_question_summary`. The CSV
+  multi_select each option once), used by `record_answers` (Redis) and `get_host_question_summary`. The CSV
   exports do not branch on type. For the T7 types the gateway and report copies delegate to
   `game_service.answer_reveal`, and the report's one-line summary is computed from score rows
   (`_new_type_summary`), not `_extract_answer_key`.
 - Live answers are scored against the live `Question` row (the gateway passes
-  `db.get(Question, ...)` to `record_answer`), not the `SessionQuestion` snapshot; results, reports,
+  `db.get(Question, ...)` to `record_answers`), not the `SessionQuestion` snapshot; results, reports,
   CSVs and Past Quizzes read the snapshot. The two agree only because `quiz_service` blocks
   edits while a LOBBY/IN_PROGRESS room exists for the quiz.
 - **T8 lock order** (any path taking more than one): course → quizzes (ascending id) →

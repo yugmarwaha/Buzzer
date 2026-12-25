@@ -14,7 +14,7 @@ room join/rejoin, question phase transitions, answer submission, and disconnect/
 - `gateway.py` — the socket.io server (`sio`, `socket_app`) and all event handlers: `connect`/
   `disconnect`, `join_room`, `rejoin_room`, `host_advance` (drives the LOBBY→QUESTION→RESULTS→…
   state machine), `submit_answer`, `host_lock_question`. Owns per-process in-memory state
-  (`_sid_ctx`, `_abandon_tasks`, `_timer_tasks`) and background tasks for question timers and
+  (`_sid_ctx`, `_abandon_tasks`) and background tasks for
   host-disconnect grace periods. Host presence is not per-process: it is read from Redis.
 
 ## How it fits in
@@ -34,17 +34,15 @@ Starlette's `Mount` strips the prefix and breaks socket.io's path matching.
   `_on_host_advance_impl`** (it builds its own payload — keep the two in step), and both
   game-over payloads (from the snapshot configs, so old versions resolve). Clients never build
   URLs from ids; an id missing from the map shows "Image unavailable".
-- Per-process in-memory dicts (`_sid_ctx`, `_abandon_tasks`, `_timer_tasks`) are **not** shared
+- Per-process in-memory dicts (`_sid_ctx`, `_abandon_tasks`) are **not** shared
   across workers. In production, socket.io's Redis manager routes emits across workers, and
   **host presence is shared through Redis** (`state.add_host_socket` / `host_connected`, set by
   `_register_host_socket`): the disconnect handler and the grace timer ask Redis, so a host
   socket on another worker counts. The grace timer re-checks presence when it fires (a host
   back on another worker can't cancel the task), and `_end_host_absence` emits
-  `host_reconnected` from the `host_away` mark when the task lives elsewhere. Still local:
-  the **question timer**. A host that reconnects to a different worker mid-question can't cancel
-  the old worker's timer; that timer's auto-lock re-checks the room under the lock, but its
-  `answer_phase_ended` emit does not. A worker that dies leaves its host sids in Redis until
-  the key TTL, so that room is not auto-abandoned.
+  `host_reconnected` from the `host_away` mark when the task lives elsewhere. A worker lease expires after
+  six seconds. Presence checks ignore expired workers. The host abandonment task
+  remains local. Question deadlines are shared through Redis.
 - **Player limit:** a new player's seat is claimed in `state.add_player(max_players=...)` (one
   Lua script; `max_players` comes from the room blob, written by `create_room`). A full room
   answers `join_room`/`rejoin_room` with the `error` event "This room is full" and writes
@@ -53,9 +51,8 @@ Starlette's `Mount` strips the prefix and breaks socket.io's path matching.
 - `_client_manager` deliberately uses no Redis pubsub manager (`None`) in development and
   `AsyncRedisManager` only in production, because the Redis-backed manager's pubsub listener
   was found to drop connections under idle load in dev.
-- `_question_timer_task`'s cleanup only pops `_timer_tasks[session_id]` if it's still the
-  current task (`is asyncio.current_task()`) — a plain `.pop()` would risk evicting a newer
-  replacement timer task started before this one's `CancelledError` is delivered.
+- `services/question_timers.py` checks the Redis sorted set of due rooms. Every
+  worker can finish either stage, with a version check under the room lock.
 - On timer expiry, the task doesn't just emit `ANSWER_PHASE_ENDED` — after a 0.5s grace period
   for in-flight answers, it also locks the question and broadcasts `QUESTION_LOCKED` itself,
   with no host action needed.
@@ -84,22 +81,15 @@ Starlette's `Mount` strips the prefix and breaks socket.io's path matching.
   with a hard 5-second floor (`max(5, time_limit - elapsed)`) and score on it — this only happens
   when the question is unlocked with zero time remaining and no replacement timer running (the
   normal path auto-locks 0.5s after expiry), but it is reachable.
-- `submit_answer` validates answer shape before scoring for `multi_select` (index bounds, no
-  repeated index) and the T7 types (`game_service.validate_answer` → `error` event, no score
-  row). The other three
-  original types go unvalidated into scoring: a well-typed but out-of-range answer scores 0 with
-  a normal `ANSWER_RECEIVED`; a wrongly-typed one (e.g. a string `selectedIndex`, non-string
-  `text`, or non-dict `answer_data`) raises inside `calculate_score`, and since
-  `on_submit_answer` only catches `ConflictError`, the handler dies with no reply to the player
-  and nothing recorded (the answer claim is released).
-- **One answer per player, none after close:** `on_submit_answer` keeps `has_answered` as a
-  fast path, then claims the answer with `state.claim_answer` (atomic SADD; a concurrent second
-  submit gets `alreadyAnswered: true`). `record_answer` gets a `still_open` callback
-  (`_answer_window_open`: still QUESTION, unlocked, same question) checked after the DB flush;
-  a late answer is rolled back with a "Question is closed" error. The handler commits before
-  any emit and releases the claim on every failure; if the commit itself fails it also calls
-  `game_service.revert_answer` (record_answer already counted the score and distribution in
-  Redis). `answer_received` still carries `isCorrect`/`pointsAwarded`/`totalScore` while the question is open (integration tests and
+- **Answer batches.** On each worker, `on_submit_answer` groups at most 64 submissions per
+  room, session and question over 8 ms. The handler shields the shared task from cancellation.
+  `score_submission` checks each payload separately, including multi-select bounds and T7 rules.
+  `claim_answers` pipelines SADDs. Duplicates get `alreadyAnswered`.
+  `record_answers` bulk inserts winners, rechecks the session and open question, applies
+  scores and distributions in Redis, and commits. A failed commit reverses the Redis deltas.
+  The gateway releases failed claims. Successful replies go directly to local submitters.
+  Host notifications still use the shared Socket.IO manager.
+  `answer_received` still carries `isCorrect`/`pointsAwarded`/`totalScore` while the question is open (integration tests and
   scripts assert them), so a player sees its own correctness before RESULTS.
 - **QUESTION → RESULTS reads the answers after the phase change:** the advance writes RESULTS
   first, then calls `game_service.wait_for_answer_writes` (waits for answer inserts in flight),

@@ -1,6 +1,6 @@
 # Load testing
 
-`scripts/load_test.py` plays one whole game with N simulated players and reports latency
+`scripts/load_test.py` plays simultaneous games with N simulated players per room and reports latency
 percentiles. It also checks that nothing was lost. Read `docs/realtime.md` first for the events
 it measures.
 
@@ -19,7 +19,7 @@ docker compose -f docker-compose.loadtest.yml down -v
 It also runs against the dev stack (`--base-url http://localhost:8000`, no `--stress-key`), but
 dev mode logs every SQL statement and runs one process, so use the isolated stack for numbers.
 
-Options: `--players N` (also the quiz's `max_players`), `--over K` (K more joins than the limit,
+Options include `--rooms R` (default 1), `--players N` per room (also the quiz's `max_players`), `--over K` (K more joins than the limit,
 which must all be refused), `--questions Q`, `--think-max S` (each player waits 0..S seconds
 before it answers; `0` makes every player answer at the same instant), `--json FILE`.
 
@@ -42,12 +42,182 @@ A run passes only if all of these hold:
 
 - Every answer got exactly one `answer_received`, with the points the test expected.
 - The host's live counter reached the number of players on every question.
-- Each player's final score in `game_over` (read from MySQL) equals the sum of the points the
-  server acknowledged during play (kept in Redis).
+- The player’s final score matches the simulated choices. Each MySQL recap contains the expected question IDs, answers and total points.
+- Question IDs on incoming events and final recaps belong to the receiving room.
 - Exactly `--over` joins were refused with "This room is full".
 - No client received an `error` event.
 
-## Results
+## Answer latency at 1,000 players · December 25, 2026
+
+One worker, 20 rooms × 50 simulated players, five synchronized rounds, no
+think time or driver concurrency cap. Both builds included the guest sign-in
+fix. The driver and isolated OrbStack Compose project were unchanged. The
+runs used seeds 1, 2 and 3 before the backend change and then again after it.
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| p50 answer latency | 2,497.6 ms | 329.9 ms | 86.8% lower |
+| p95 answer latency | 6,884.6 ms | 476.6 ms | 93.1% lower |
+| p99 answer latency | 7,475.4 ms | 528.7 ms | 92.9% lower |
+| Answers per second | 176.1 | 1,171.0 | 6.65× |
+| Acknowledged answers across three runs | 15,000/15,000 | 15,000/15,000 | 100% on both builds |
+
+The driver timed each submission from the client’s Socket.IO send to receipt of the acknowledgement after MySQL committed. For p95, it sorted 5,000 times per run and took the 4,750th. The table uses the median of three runs per metric. The p95 values were 6,884.6, 3,004.5 and 9,219.0 ms before, then 456.6, 476.6 and 581.0 ms after.
+
+- Latency reduction = (before − after) ÷ before × 100. For p95, (6,884.6 − 476.6) ÷ 6,884.6 × 100 = 93.1%.
+- Throughput = 5,000 acknowledgements ÷ the sum of five round durations. Each duration spans the earliest room starting to wait for the question through the last room finishing its answers. The throughput ratio is 1,171.0 ÷ 176.1 ≈ 6.65×.
+- All six runs passed with zero missing or duplicate acknowledgements, cross-room events or score mismatches.
+
+The previous backend read the question and committed once per submission.
+Each worker now collects up to 64 submissions per room, session and question
+over 8 ms, validates them individually, pipelines duplicate claims, inserts
+the rows together and applies score changes in Redis with Lua. Successful
+replies go to local sockets after commit. The optimized backend logged 311
+successful batches for 15,000 answers. This saves database round trips
+during bursts at the cost of a short wait for isolated answers.
+
+[Raw reports](benchmarks/answers/) contain the six runs and a separate
+[four-worker check](benchmarks/answers/four-workers.json) that passed
+5,000/5,000 answers at 541 ms p95 and 688.7 answers/s. This single check
+used the monitored stack. The comparison above excludes it. Local timings
+vary with laptop load and do not predict production capacity.
+
+Run this once on each build, changing the output prefix to keep both sets.
+
+```sh
+WORKERS=1 LOAD_PORT=8035 docker compose -p buzzer_answers -f docker-compose.loadtest.yml up -d --build --wait
+for seed in 1 2 3; do
+  python scripts/load_test.py --base-url http://127.0.0.1:8035 --stress-key local-load-test \
+    --rooms 20 --players 50 --concurrency 0 --think-max 0 --seed "$seed" --json "after-$seed.json"
+done
+```
+
+## Guest sign-in before and after · December 25, 2026
+
+A single production-mode FastAPI worker served fresh guest identities on the
+isolated OrbStack stack. The local stress key bypassed the shared IP rate
+limit on both builds. We kept SQLAlchemy’s 5 pooled connections, 10 overflow
+connections and 30-second checkout timeout. No retries. Each guest got a
+distinct access and refresh token. Previously the JWT library parsed the same
+RSA private key twice per sign-in on the event loop. The backend now caches
+one parsed signing key per worker and replaces it when the PEM changes.
+RS256, claims, expiry and verification are unchanged.
+
+| Guest burst | Before | After |
+|---|---:|---:|
+| 500 guests, median time to receive all responses | 26.291 s | 6.937 s |
+| 500 guests, median request p95 | 25.282 s | 6.901 s |
+| 500 guests, median successful sign-ins/s | 19.0 | 72.1 |
+| 1,000 guests, successful sign-ins | 444 | 1,000 |
+| 1,000 guests, HTTP 500 responses | 556 | 0 |
+| 1,000 guests, time to receive all responses | 37.239 s | 8.194 s |
+
+[Raw results](benchmarks/guest/) include three runs per build at 10 × 50
+and one per build at 20 × 50. The 500-guest runs all passed. Burst time
+ranged from 25.597–31.380 seconds before and 5.746–15.515 after. Each burst
+starts after quiz setup, ends at the last HTTP response and excludes socket
+joins. The 1,000-guest baseline hit database pool timeouts and stopped before
+gameplay. After the change all 1,000 guests joined, played five questions
+and received 5,000 acknowledgements with correct final scores. Burst answer
+latency was still high at 6.46 s p95. The local results measure this workload, not production capacity.
+
+```sh
+WORKERS=1 LOAD_PORT=8034 docker compose -p buzzer_guest -f docker-compose.loadtest.yml up -d --build --wait
+python scripts/load_test.py --base-url http://127.0.0.1:8034 --stress-key local-load-test \
+  --rooms 10 --players 50 --concurrency 0 --think-max 0 --json guests.json
+```
+
+Use `--rooms 20` for 1,000 guests. The default `--concurrency 0` removes
+the sign-in semaphore, HTTP connection cap and socket join semaphore.
+A positive value restores a shared cap. Use `--per-room-signins` for the
+historical 25-per-room login setting. The earlier matrix below predates this
+change.
+
+## Concurrent classrooms
+
+Run from the root with Python 3.11+, the integration dependencies and OrbStack.
+Use a separate project for this matrix. The script manages `buzzer_e2e`, including
+changing its worker count. It needs the default local stress key and free ports
+8030, 3003 and 9090. Pick a new directory for each experiment. Rerunning with
+the same path resumes completed samples.
+
+```sh
+export BENCHMARK_DIR=data/classrooms-1
+python scripts/benchmark_matrix.py
+python scripts/summarize_benchmarks.py
+```
+
+For a single case on that stack, run
+`python scripts/load_test.py --base-url http://127.0.0.1:8030 --stress-key local-load-test --rooms 10 --players 50 --think-max 0 --json run.json`.
+Quiz creation is sequential because parallel admin question inserts hit a MySQL
+deadlock (1213) during setup. Each room has an independent host socket, unique
+questions, guests and a seeded answer sequence. Hosts wait at a barrier before
+each question. Throughput uses the first room's start through the last room's
+acknowledgements per round, including fan-out and think time. Aggregate latency
+uses pooled samples. The slowest room is selected by answer p95.
+
+## Measured classroom runs
+
+Local OrbStack simulation on Apple M4, 24 GiB host, 10 Docker CPUs and 12.6 GB
+Docker memory, Python 3.13.3 client, 3.12 backend, MySQL 8 and Redis 7.
+Base commit `f25630ac9e9c414b9663be7960d39656612674d8` plus uncommitted
+observability and load-driver changes, before the timer migration.
+See [raw JSON](benchmarks/) for per-room p95, p99, throughput, integrity
+counters, and Docker samples (service, CPU %, memory). Each row uses three
+five-question runs with seeds 1–3. Latency, throughput and client CPU are
+medians of the three runs. Worst room shows the highest room p95 across all
+three. Backend CPU is the median of Docker samples including setup, with 100%
+representing one core. Occasional Docker spikes exceeded the host's CPU count,
+so instantaneous peaks are unreliable.
+
+|Workers|Rooms × seats|Pattern|p95 ms|p99 ms|Answers/s|Worst room p95 ms|Client CPU %|Median backend CPU %|
+|---:|---:|---|---:|---:|---:|---:|---:|---:|
+| 4 | 1 × 500 | burst | 582.2 | 637.2 | 753.1 | SMDUCB 611.9 | 21.6 | 438.1 |
+| 4 | 5 × 100 | burst | 587.9 | 665.1 | 698.5 | 8JE9KY 707.7 | 20.7 | 450.1 |
+| 4 | 10 × 50 | burst | 933.9 | 1137.0 | 459.4 | VXJ59K 1486.5 | 18.5 | 329.8 |
+| 4 | 1 × 500 | spread | 92.6 | 291.5 | 163.8 | 36Y8K3 480.9 | 16.0 | 217.4 |
+| 4 | 5 × 100 | spread | 12.2 | 17.0 | 164.6 | PNGTET 337.7 | 13.5 | 339.2 |
+| 4 | 10 × 50 | spread | 11.5 | 18.0 | 164.6 | NUEKH5 14.0 | 13.2 | 99.7 |
+| 1 | 1 × 500 | burst | 1221.9 | 1390.3 | 398.4 | YA6DV2 1493.2 | 8.3 | 121.2 |
+| 1 | 5 × 100 | burst | 1341.2 | 1449.6 | 344.0 | 8Y4HEY 4348.7 | 8.2 | 119.8 |
+| 1 | 10 × 50 | burst | 1123.2 | 1207.5 | 395.1 | JTYGTJ 2138.8 | 8.8 | 118.7 |
+| 1 | 1 × 500 | spread | 12.9 | 32.5 | 165.3 | TPDSDB 254.4 | 8.4 | 118.2 |
+| 1 | 5 × 100 | spread | 12.3 | 33.8 | 164.0 | WQ9NZX 96.0 | 8.1 | 116.8 |
+| 1 | 10 × 50 | spread | 577.1 | 636.5 | 157.1 | 8FREXA 680.9 | 8.9 | 115.3 |
+
+The 36 completed runs verified 90,000 answers and 18,000 player scores.
+No missing or duplicate acknowledgements, score discrepancies or foreign
+question events were detected. The pilot files have incomplete resource samples
+and are excluded.
+
+**Before and after.** In three [baseline runs](benchmarks/before-1.json) with
+the original backend and driver (one room, four workers, burst), median p95
+was 692.5 ms and throughput was 635.1 answers/s. After monitoring and driver
+changes these were 582.2 ms and 753.1/s. The ranges overlap, the clients changed,
+and local resource contention varied. This does not establish a speedup.
+
+**Limits.** With one room, four workers nearly doubled burst throughput over
+one worker. At ten rooms the advantage narrowed to 459.4 vs 395.1/s. The
+slowest single-worker room reached 4.35 seconds p95. Spread throughput is
+limited by the simulated think time. These runs establish no 50-room capacity.
+
+**Setup failures.** Originally each room could sign in 25 guests at once.
+Two attempts at the last one-worker, ten-room spread run stopped before play
+with HTTP 500 at guest login. SQLAlchemy exhausted its 5+10 connections with
+a 30-second wait. The [two previous completed runs](benchmarks/per-room-signins/)
+remain separate. All three repeats for that row were rerun using the new global
+limit of 25 across rooms. The other rows used the original sign-in setting
+(`PER_ROOM_SIGNINS=1` for the matrix, `--per-room-signins` for one case).
+WebSocket joins used a global limit of 25 throughout. Sign-in is outside
+the answer window but affects whole-run CPU.
+
+**Final build check.** After adding Redis timers, a separate [four-worker
+10 × 50 burst](benchmarks/combined-10x50.json) verified 2,500/2,500 answers.
+It measured 1,302.4 ms p95, 1,499.9 ms p99 and 300.1 answers/s. This single
+run was slower than the earlier median and used the shared sign-in cap.
+It is excluded from the matrix and cannot isolate the cost of the timer change.
+
+## Earlier single-room results
 
 Apple M4, Docker with 10 CPUs and 12 GB, MySQL 8.0, Redis 7.0, Python 3.12. One room, 5
 multiple-choice questions, 10% extra joins over the limit. Every run passed.
@@ -97,8 +267,7 @@ pool fails.
 ## Limits of these numbers
 
 - One machine. The clients take CPU from the server, and there is no network delay.
-- One room. Many rooms at once were not measured.
+- The earlier table covers one room. The classroom matrix holds total seats at 500.
 - WebSocket transport only. With several workers, clients that fall back to HTTP long-polling
   need sticky sessions at the proxy; the tracked nginx config has none.
-- Question timers are local to the worker that started them (`backend/app/websocket/CLAUDE.md`).
-  The runs here never reconnect a host to a different worker mid-question.
+- The benchmarks predate the distributed timer change. See [recovery tests](realtime.md#question-deadline-recovery) for worker failures.

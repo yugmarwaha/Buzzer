@@ -617,4 +617,34 @@ Browser (HTTP)
                      └── redis-py   → Redis :6379
 ```
 
-Real-time communication uses **Socket.io** (python-socketio on the server, socket.io-client in the browser). Game state is stored in Redis for low-latency reads; every player answer is immediately persisted to MySQL.
+Real-time communication uses **Socket.io** (python-socketio on the server, socket.io-client in the browser). Game state is stored in Redis for low-latency reads; the server commits answers to MySQL in short batches before acknowledging them.
+
+### Local monitoring
+
+Add `-f docker-compose.monitoring.yml` after either Compose file. For a clean,
+isolated OrbStack check with two room slots, run from the repository root:
+
+```sh
+LOAD_MAX_ROOMS=2 LOAD_PORT=8030 docker compose -p buzzer_e2e -f docker-compose.loadtest.yml -f docker-compose.monitoring.yml up -d --build --wait
+python scripts/check_monitoring.py
+```
+
+Use the load driver's Python dependencies and the default local stress key. The
+check creates test quizzes and plays a game, races two creates for one slot,
+rejoins a player and queries all six panels through Grafana. See
+[Grafana](http://127.0.0.1:3003/d/buzzer) and [Prometheus](http://127.0.0.1:9090).
+Anonymous dashboard access is for local testing only. Keep the ports private.
+
+`/api/health?details=false` checks only dependencies. The default response keeps
+`activeRooms` (lobby and in-progress) and `activePlayers` (occupied seats, even
+while disconnected). Admission and collection use the same Redis index. Room
+reservations expire after 30 seconds. Startup discovers pre-existing rooms.
+`/api/metrics` includes authenticated sockets across workers, HTTP 4xx/5xx and
+socket error events, and accepted answer processing time through acknowledgement.
+The histogram count gives throughput. Worker deltas flush every second, so a
+crash can lose the last batch. Socket gauges expire after six seconds.
+
+See [1,000-player answer latency](docs/load-testing.md#answer-latency-at-1000-players--december-25-2026),
+[classroom benchmarks](docs/load-testing.md#measured-classroom-runs) for the
+500-player matrix and [timer recovery](docs/realtime.md#question-deadline-recovery)
+for the isolated worker failure test.
