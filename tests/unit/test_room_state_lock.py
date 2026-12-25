@@ -79,6 +79,10 @@ class FakeRedis:
             return None
         return value
 
+    async def mget(self, keys):
+        assert keys
+        return [self._live(key) for key in keys]
+
     async def get(self, key):
         await asyncio.sleep(0)
         return self._live(key)

@@ -1584,7 +1584,7 @@ async def _answer_window_open(
 ) -> bool:
     """True if question_id is still the open, unlocked question of the room. Re-checked
     after the answer's DB flush (see game_service.record_answers)."""
-    room_state = await state.get_room_state(redis, room_code)
+    room_state, current_q = await state.answer_window(redis, room_code, session_id)
     if (
         not room_state
         or room_state.get("session_id", session_id) != session_id
@@ -1592,7 +1592,6 @@ async def _answer_window_open(
         or room_state.get("question_locked")
     ):
         return False
-    current_q = await state.get_current_question(redis, session_id)
     return bool(current_q and current_q["question_id"] == question_id)
 
 
@@ -1724,7 +1723,7 @@ async def _flush_answers(key: _BatchKey, batch: list[_Submission]) -> None:
 
 
 async def _save_answers(redis, code, session_id, qid, batch):
-    room = await state.get_room_state(redis, code)
+    room, current = await state.answer_window(redis, code, session_id)
     if (
         not room
         or room.get("question_phase") != "QUESTION"
@@ -1733,7 +1732,6 @@ async def _save_answers(redis, code, session_id, qid, batch):
         raise ConflictError("No active question")
     if room.get("question_locked"):
         raise ConflictError("Question is locked")
-    current = await state.get_current_question(redis, session_id)
     if not current or current["question_id"] != qid:
         raise ConflictError("Question ID does not match the active question")
 

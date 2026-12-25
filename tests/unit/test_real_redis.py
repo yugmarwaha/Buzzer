@@ -356,3 +356,14 @@ async def test_crashed_host_is_pruned_after_worker_lease_expires(clients):
     await asyncio.sleep(0.12)
     assert not await state.host_connected(redis, SESSION)
     assert not await redis.smembers(state._hosts_key(SESSION))
+
+
+async def test_bulk_player_read_skips_expired_players_and_orders_scores(clients):
+    redis = clients[0]
+    assert await state.get_all_players(redis, SESSION) == []
+    for uid in ("a", "b", "gone"):
+        await state.add_player(redis, SESSION, uid, uid, True)
+    await redis.delete(state._player_key(SESSION, "gone"))
+    await state.apply_scores(redis, SESSION, 7, {"b": (10, [])})
+    players = await state.get_all_players(redis, SESSION)
+    assert [p["user_id"] for p in players] == ["b", "a"]

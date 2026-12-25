@@ -416,11 +416,10 @@ async def get_player(redis: Redis, session_id: str, user_id: str) -> dict | None
 
 async def get_all_players(redis: Redis, session_id: str) -> list[dict]:
     user_ids = await redis.smembers(_players_key(session_id))
-    players = []
-    for uid in user_ids:
-        raw = await redis.get(_player_key(session_id, uid))
-        if raw:
-            players.append(json.loads(raw))
+    if not user_ids:
+        return []
+    keys = [_player_key(session_id, uid) for uid in user_ids]
+    players = [json.loads(raw) for raw in await redis.mget(keys) if raw]
     return sorted(players, key=lambda p: p.get("score", 0), reverse=True)
 
 
@@ -505,6 +504,12 @@ async def get_current_question(redis: Redis, session_id: str) -> dict | None:
 # ---------------------------------------------------------------------------
 # Answer tracking
 # ---------------------------------------------------------------------------
+
+
+async def answer_window(redis: Redis, code: str, session_id: str):
+    """Read the phase and current question in the same Redis snapshot."""
+    room, question = await redis.mget([_room_key(code), _question_key(session_id)])
+    return json.loads(room) if room else None, json.loads(question) if question else None
 
 
 async def claim_answers(
