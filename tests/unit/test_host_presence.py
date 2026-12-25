@@ -51,7 +51,6 @@ def env(monkeypatch):
     monkeypatch.setattr(gw, "get_redis", fake_get_redis)
     monkeypatch.setattr(gw.sio, "emit", fake_emit)
     monkeypatch.setattr(gw, "_abandon_tasks", {})
-    monkeypatch.setattr(gw, "_timer_tasks", {})
     monkeypatch.setattr(gw, "_sid_ctx", {})
     return SimpleNamespace(redis=redis, emits=emits)
 
@@ -179,4 +178,3 @@ async def test_host_joining_while_the_disconnect_runs_is_not_announced_as_gone(
     rs = await state.get_room_state(env.redis, ROOM)
     assert rs["question_locked"] is False
     assert events == [E.QUESTION_LOCKED, E.QUESTION_UNLOCKED]
-    gw._cancel_timer(SESSION)

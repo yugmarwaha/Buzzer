@@ -30,6 +30,41 @@ class FakeRedis:
     def __init__(self) -> None:
         self.data: dict[str, tuple[object, float | None]] = {}
         self.sets: dict[str, set[str]] = {}
+        self.deadlines = {}
+
+    def pipeline(self):
+        redis = self
+
+        class Pipe:
+            def __init__(self):
+                self.ops = []
+
+            def set(self, key, value, ex=None):
+                self.ops.append(
+                    lambda: redis.data.update({key: (value, redis._now() + ex)})
+                )
+
+            def zadd(self, key, mapping):
+                self.ops.append(lambda: redis.deadlines.update(mapping))
+
+            def zrem(self, key, member):
+                self.ops.append(lambda: redis.deadlines.pop(member, None))
+
+            def sadd(self, key, user):
+                self.ops.append(lambda: redis.sadd(key, user))
+
+            def expire(self, key, ttl):
+                self.ops.append(lambda: redis.expire(key, ttl))
+
+            async def execute(self):
+                await asyncio.sleep(0)
+                results = []
+                for op in self.ops:
+                    value = op()
+                    results.append(await value if asyncio.iscoroutine(value) else value)
+                return results
+
+        return Pipe()
 
     def _now(self) -> float:
         return asyncio.get_running_loop().time()

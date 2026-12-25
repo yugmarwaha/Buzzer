@@ -296,6 +296,39 @@ async def test_capacity_lease_recovery(clients):
     assert await live_rooms.reserve(redis, "XYZABC", "other", 1)
 
 
+async def test_deadline_survives_expired_claim_and_fences_old_versions(clients, monkeypatch):
+    from types import SimpleNamespace
+    from app.services import question_timers as timers
+
+    clock = [100.0]
+    monkeypatch.setattr(timers, "time", SimpleNamespace(time=lambda: clock[0]))
+    redis = clients[0]
+    room = dict(session_id=SESSION, status="IN_PROGRESS", question_phase="QUESTION", question_index=0)
+    question = dict(question_id=11, question_number=1)
+    await timers.arm(redis, ROOM, room, SESSION, question, 2)
+    stale = room["timer"]
+    await timers.arm(redis, ROOM, room, SESSION, question, 4)
+    current = room["timer"]
+    clock[0] = 104.0
+    assert not await timers.claim(redis, ROOM, stale)
+    # A killed worker left the room lock behind while processing overdue work.
+    await redis.set(state._room_lock_key(ROOM), "dead", px=50)
+    assert await redis.zscore(state.DEADLINES, ROOM) == 104
+    assert sum(await asyncio.gather(*(timers.claim(c, ROOM, current) for c in clients))) == 1
+    grace = (await state.get_room_state(redis, ROOM))["timer"]
+    assert grace["deadline"] == 104.5 and not await timers.claim(redis, ROOM, grace)
+    clock[0] = 104.51
+    assert sum(await asyncio.gather(*(timers.claim(c, ROOM, grace) for c in clients))) == 1
+    assert (await state.get_room_state(redis, ROOM))["question_locked"]
+    assert await redis.zscore(state.DEADLINES, ROOM) is None
+    room.update(question_index=1, question_locked=False)
+    await timers.arm(redis, ROOM, room, SESSION, dict(question_id=12,question_number=2), 3)
+    assert not await timers.claim(redis, ROOM, grace)
+    assert not (await state.get_room_state(redis, ROOM))["question_locked"]
+    await state.delete_room_state(redis, ROOM, SESSION)
+    assert await redis.zscore(state.DEADLINES, ROOM) is None
+
+
 async def test_crashed_host_is_pruned_after_worker_lease_expires(clients):
     redis = clients[0]
     await redis.sadd(state._hosts_key(SESSION), "remote:tab")

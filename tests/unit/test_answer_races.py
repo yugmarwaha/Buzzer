@@ -145,7 +145,6 @@ def wired(monkeypatch):
         {"user_id": "h", "role": "HOST", "room_code": ROOM, "session_id": SESSION},
     )
     yield redis, emits, rows, hooks
-    gw._cancel_timer(SESSION)
 
 
 ANSWER = {"question_id": QID, "answer_data": {"selectedIndex": 1}}
@@ -328,22 +327,16 @@ async def test_auto_unlock_replaces_timer_under_the_lock(wired, monkeypatch):
         ROOM,
         lambda rs: rs.update(question_locked_by_disconnect=True, timer_remaining_seconds=12.0),
     )
-    old = asyncio.ensure_future(asyncio.sleep(100))
-    gw._timer_tasks[SESSION] = old
-    lock_held_at_start: list[bool] = []
-
-    def fake_timer(session_id, room_code, question_id, seconds):
+    lock_held_at_start = []
+    arm = gw.question_timers.arm
+    async def record_arm(*args):
         lock_held_at_start.append(state._room_lock_key(ROOM) in redis.data)
-        return asyncio.sleep(100)
-
-    monkeypatch.setattr(gw, "_question_timer_task", fake_timer)
-
+        await arm(*args)
+    monkeypatch.setattr(gw.question_timers,"arm",record_arm)
     await gw._auto_unlock_for_host(redis, SESSION, ROOM, host_sid="new-host")
-    await asyncio.sleep(0)
-
-    assert old.cancelled()
-    new = gw._timer_tasks[SESSION]
-    assert new is not old and not new.done()
+    timer = (await state.get_room_state(redis,ROOM))["timer"]
+    assert redis.deadlines[ROOM]==timer["deadline"]
+    assert timer["question_id"]==QID and timer["stage"]=="end"
     assert lock_held_at_start == [True]
     rs = await state.get_room_state(redis, ROOM)
     assert rs["question_locked"] is False and rs["host_sid"] == "new-host"

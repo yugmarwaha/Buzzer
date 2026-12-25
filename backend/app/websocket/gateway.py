@@ -9,7 +9,7 @@ Architecture notes:
 - Each player's socket joins a "user:{user_id}" room so the server can send
   personalised payloads (e.g. their score/rank) without exposing other players'
   data to the whole room.
-- In-memory dicts track per-sid context, question timers, and host-abandon tasks.
+- In-memory dicts track per-sid context and host-abandon tasks.
   These are per-process; with the Redis manager, socket.io routes events correctly
   across instances while local task bookkeeping stays on the owning process.
 """
@@ -33,7 +33,7 @@ from ..models.game import Question
 from ..models.session import GameSession, SessionQuestion, SessionScore
 from ..redis_client import get_redis
 from ..schemas.admin import NEW_TYPES
-from ..services import game_service, image_service, metrics
+from ..services import game_service, image_service, metrics, question_timers
 from ..services import state_service as state
 from ..services.auth_service import get_user_by_id
 from . import events as E
@@ -75,10 +75,6 @@ _sid_ctx: dict[str, dict[str, Any]] = {}
 
 # session_id → asyncio.Task (host disconnect abandon countdown)
 _abandon_tasks: dict[str, asyncio.Task] = {}  # type: ignore[type-arg]
-
-# session_id → asyncio.Task (question time-limit countdown)
-_timer_tasks: dict[str, asyncio.Task] = {}  # type: ignore[type-arg]
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -482,74 +478,32 @@ async def _emit_player_game_over_sync(
 # ---------------------------------------------------------------------------
 
 
-async def _question_timer_task(
-    session_id: str,
-    room_code: str,
-    question_id: int,
-    seconds: float,
-) -> None:
-    """Fire ANSWER_PHASE_ENDED to the host when the question time limit expires,
-    then auto-lock the question after a short pause."""
-    try:
-        await asyncio.sleep(seconds)
-        redis = await get_redis()
-        answered = await state.get_answered_count(redis, session_id, question_id)
-        total = await state.get_player_count(redis, session_id)
+async def notify_deadline(redis, code, timer):
+    qid = timer["question_id"]
+    session_id = timer["session_id"]
+    if timer["stage"] == "end":
         await sio.emit(
             E.ANSWER_PHASE_ENDED,
             {
-                "questionId": question_id,
-                "answeredCount": answered,
-                "totalPlayers": total,
+                "questionId": qid,
+                "answeredCount": await state.get_answered_count(redis, session_id, qid),
+                "totalPlayers": await state.get_player_count(redis, session_id),
             },
-            to=_host_room(room_code),
+            to=_host_room(code),
         )
-        logger.info(
-            "question_timer_expired", session_id=session_id, question_id=question_id
+    else:
+        await sio.emit(
+            E.QUESTION_LOCKED, {"questionId": qid, "remainingSeconds": 0.0}, to=code
         )
 
-        # Brief pause so any in-flight answers can land, then auto-lock
-        await asyncio.sleep(0.5)
-        current_q = await state.get_current_question(redis, session_id)
-        if current_q and current_q["question_id"] == question_id:
 
-            def auto_lock(rs: dict) -> bool:
-                # Re-checked under the room lock: still this question, open, unlocked.
-                if (
-                    rs.get("question_phase") != "QUESTION"
-                    or rs.get("question_locked")
-                    or not _question_in_sync(rs, current_q)
-                ):
-                    return False
-                rs["question_locked"] = True
-                rs["timer_remaining_seconds"] = 0.0
-                return True
-
-            if await state.update_room_state(redis, room_code, auto_lock):
-                await sio.emit(
-                    E.QUESTION_LOCKED,
-                    {"questionId": question_id, "remainingSeconds": 0.0},
-                    to=room_code,
-                )
-                logger.info(
-                    "question_auto_locked",
-                    session_id=session_id,
-                    question_id=question_id,
-                )
-    except asyncio.CancelledError:
-        pass
-    except Exception:
-        logger.exception(
-            "question_timer_task_error", session_id=session_id, question_id=question_id
-        )
-    finally:
-        # Only remove our own entry. task.cancel() is async — the CancelledError
-        # is delivered at the next yield, which may be after a replacement task has
-        # already been stored under the same session_id. A blind pop() here would
-        # evict the new task, making it impossible to cancel later and allowing
-        # this timer to fire ANSWER_PHASE_ENDED for the wrong question.
-        if _timer_tasks.get(session_id) is asyncio.current_task():
-            _timer_tasks.pop(session_id, None)
+async def _resume(redis, code, room, session_id, current, remaining):
+    # Virtual start keeps subsequent pauses and reconnects on the same clock.
+    start = datetime.now(timezone.utc) - timedelta(
+        seconds=current["time_limit_seconds"] - remaining
+    )
+    current["started_at"] = start.isoformat()
+    await question_timers.arm(redis, code, room, session_id, current, remaining)
 
 
 async def _auto_unlock_for_host(
@@ -567,8 +521,9 @@ async def _auto_unlock_for_host(
     timer is cancelled and the new one registered, as on the host-unlock path."""
     remaining = 0.0
     current_q = None
-    unlocked = False
-    async with state.room_state_lock(redis, room_code):
+    async with state.room_state_lock(redis, room_code) as held:
+        if not held:
+            raise state.RoomLockBusyError(room_code)
         room_state = await state.get_room_state(redis, room_code)
         if room_state is None:
             return
@@ -588,31 +543,9 @@ async def _auto_unlock_for_host(
         remaining = float(room_state.pop("timer_remaining_seconds", 0.0))
         room_state["question_locked"] = False
         current_q = await state.get_current_question(redis, session_id)
-        if current_q and remaining > 0:
-            virtual_start = datetime.now(timezone.utc) - timedelta(
-                seconds=current_q["time_limit_seconds"] - remaining
-            )
-            await state.set_current_question(
-                redis,
-                session_id,
-                current_q["question_id"],
-                virtual_start,
-                current_q["time_limit_seconds"],
-                current_q["question_number"],
-                current_q["total_questions"],
-            )
-            unlocked = True
-        await state.set_room_state(redis, room_code, room_state)
-        if unlocked:
-            # Registered while the lock is held, as on the host-unlock path: an advance
-            # (which cancels the timer under the same lock) can't miss it, and an older
-            # timer for this session is cancelled first.
-            _cancel_timer(session_id)
-            _timer_tasks[session_id] = asyncio.ensure_future(
-                _question_timer_task(
-                    session_id, room_code, current_q["question_id"], remaining
-                )
-            )
+        if not current_q or not _question_in_sync(room_state, current_q):
+            return
+        await _resume(redis, room_code, room_state, session_id, current_q, remaining)
 
     if current_q:
         await sio.emit(
@@ -625,14 +558,6 @@ async def _auto_unlock_for_host(
             session_id=session_id,
             remaining_seconds=remaining,
         )
-
-
-def _cancel_timer(session_id: str) -> None:
-    """Cancel this session's question timer, if any. Synchronous, so it can run inside a
-    room-state update (under the room lock)."""
-    timer = _timer_tasks.pop(session_id, None)
-    if timer:
-        timer.cancel()
 
 
 async def _register_host_socket(redis, sid: str, user_id: str, session) -> None:
@@ -704,11 +629,10 @@ async def _on_room_ended(room_code: str, session_id: str) -> None:
     itself; the disconnect timer deregisters itself before calling end_room.
     """
     current = asyncio.current_task()
-    for tasks in (_timer_tasks, _abandon_tasks):
-        task = tasks.get(session_id)
-        if task is not None and task is not current:
-            tasks.pop(session_id, None)
-            task.cancel()
+    task = _abandon_tasks.get(session_id)
+    if task is not None and task is not current:
+        _abandon_tasks.pop(session_id, None)
+        task.cancel()
     for sid, ctx in list(_sid_ctx.items()):
         if ctx.get("session_id") == session_id:
             _sid_ctx.pop(sid, None)
@@ -838,13 +762,14 @@ async def disconnect(sid: str) -> None:
                 remaining = 0.0
                 locked = False
                 if current_q:
-                    async with state.room_state_lock(redis, room_code):
+                    async with state.room_state_lock(redis, room_code) as held:
                         # Under the room lock: re-check that no host joined meanwhile
                         # and the question is still this one, open and unlocked; the
                         # remaining time is computed here so it matches the write.
                         rs = await state.get_room_state(redis, room_code)
                         if (
-                            rs is not None
+                            held
+                            and rs is not None
                             and not await state.host_connected(redis, session_id)
                             and rs.get("question_phase") == "QUESTION"
                             and not rs.get("question_locked")
@@ -859,7 +784,7 @@ async def disconnect(sid: str) -> None:
                             remaining = max(
                                 0.0, current_q["time_limit_seconds"] - elapsed
                             )
-                            _cancel_timer(session_id)
+                            rs.pop("timer", None)
                             rs["question_locked"] = True
                             rs["timer_remaining_seconds"] = remaining
                             rs["question_locked_by_disconnect"] = True
@@ -1112,7 +1037,7 @@ async def on_join_room(sid: str, data: dict) -> None:
                         elapsed = int(
                             (datetime.now(timezone.utc) - started_at).total_seconds()
                         )
-                        remaining = max(5, current_q["time_limit_seconds"] - elapsed)
+                        remaining = max(1, current_q["time_limit_seconds"] - elapsed)
                     payload = await _question_payload(
                         db,
                         question,
@@ -1396,11 +1321,6 @@ async def _on_host_advance_impl(sid: str, data: dict) -> None:
         question_index: int = room_state.get("question_index", -1)
         question_ids: list[int] = room_state.get("question_ids", [])
 
-        # Cancel any running question timer regardless of which phase we're in
-        timer = _timer_tasks.pop(session_id, None)
-        if timer:
-            timer.cancel()
-
         # ── Phase: QUESTION → RESULTS ────────────────────────────────────────
         if question_phase == "QUESTION":
             current_q_state = await state.get_current_question(redis, session_id)
@@ -1429,7 +1349,7 @@ async def _on_host_advance_impl(sid: str, data: dict) -> None:
                 # kept until this replaces them).
                 if not _phase_unchanged(rs, question_phase, question_index):
                     return False
-                _cancel_timer(session_id)  # e.g. one an unlock started meanwhile
+                rs.pop("timer", None)
                 rs["question_phase"] = "RESULTS"
                 # The question these results belong to: a sync reveals only this one.
                 rs["results_question_id"] = question.id
@@ -1610,26 +1530,19 @@ async def _on_host_advance_impl(sid: str, data: dict) -> None:
                     fresh.pop("results_question_id", None)
                     fresh.pop("timer_remaining_seconds", None)
                     fresh.pop("question_locked_by_disconnect", None)
-                    await state.set_room_state(redis, room_code, fresh)
-                    await state.set_current_question(
+                    await question_timers.arm(
                         redis,
+                        room_code,
+                        fresh,
                         session_id,
-                        question.id,
-                        started_at,
+                        {
+                            "question_id": question.id,
+                            "started_at": started_at.isoformat(),
+                            "time_limit_seconds": question.time_limit_seconds,
+                            "question_number": next_index + 1,
+                            "total_questions": len(question_ids),
+                        },
                         question.time_limit_seconds,
-                        next_index + 1,
-                        len(question_ids),
-                    )
-                    # Start the question timer while the lock is held, so a lock click
-                    # right after this write always finds (and pauses) it.
-                    _cancel_timer(session_id)
-                    _timer_tasks[session_id] = asyncio.create_task(
-                        _question_timer_task(
-                            session_id,
-                            room_code,
-                            question.id,
-                            question.time_limit_seconds,
-                        )
                     )
             if not held:
                 # Never write the next question without the lock (see _emit_room_busy).
@@ -1861,21 +1774,35 @@ async def on_submit_answer(sid: str, data: dict) -> None:
             to=_host_room(room_code),
         )
 
-        # If all players have answered, notify host immediately (cancel timer)
+        # The deadline and simultaneous last answers compete for the same
+        # version. Only one of them can end this answer phase.
         if await state.all_players_answered(redis, session_id, question_id):
-            timer = _timer_tasks.pop(session_id, None)
-            if timer:
-                timer.cancel()
-            await sio.emit(
-                E.ANSWER_PHASE_ENDED,
-                {
-                    "questionId": question_id,
-                    "answeredCount": answered_count,
-                    "totalPlayers": player_count,
-                    "allAnswered": True,
-                },
-                to=_host_room(room_code),
-            )
+
+            def finish_early(rs):
+                timer = rs.get("timer")
+                if (
+                    not timer
+                    or timer["stage"] != "end"
+                    or timer["question_id"] != question_id
+                    or timer["session_id"] != session_id
+                ):
+                    return False
+                rs.pop("timer")
+                return True
+
+            if await state.update_room_state(
+                redis, room_code, finish_early, require_lock=True
+            ):
+                await sio.emit(
+                    E.ANSWER_PHASE_ENDED,
+                    {
+                        "questionId": question_id,
+                        "answeredCount": answered_count,
+                        "totalPlayers": player_count,
+                        "allAnswered": True,
+                    },
+                    to=_host_room(room_code),
+                )
 
         await state.refresh_room_ttl(redis, room_code)
         _ans_log: dict = {
@@ -1899,7 +1826,7 @@ async def on_submit_answer(sid: str, data: dict) -> None:
 async def on_lock_question(sid: str, _data: dict) -> None:
     """
     Toggles question_locked in room state. Also pauses/resumes the server-side
-    timer task so that locking stops the countdown and unlocking resumes it.
+    deadline so that locking stops the countdown and unlocking resumes it.
     """
     try:
         await _on_lock_question_impl(sid)
@@ -1920,7 +1847,9 @@ async def _on_lock_question_impl(sid: str) -> None:
     # it can't write QUESTION+locked over a RESULTS (or the next question) written by an
     # advance meanwhile: if the room has left this open question, nothing is written.
     # Emits happen after the lock is released.
-    async with state.room_state_lock(redis, room_code):
+    async with state.room_state_lock(redis, room_code) as held:
+        if not held:
+            raise state.RoomLockBusyError(room_code)
         room_state = await state.get_room_state(redis, room_code)
         if not room_state or room_state.get("question_phase") != "QUESTION":
             return
@@ -1937,37 +1866,18 @@ async def _on_lock_question_impl(sid: str) -> None:
             elapsed = (datetime.now(timezone.utc) - started_at).total_seconds()
             remaining = max(0.0, current_q["time_limit_seconds"] - elapsed)
             room_state["timer_remaining_seconds"] = remaining
-            _cancel_timer(session_id)
+            room_state.pop("timer", None)
             await state.set_room_state(redis, room_code, room_state)
         else:
             remaining = float(room_state.pop("timer_remaining_seconds", 0.0) or 0.0)
             room_state.pop("question_locked_by_disconnect", None)
             if remaining > 0:
-                # Shift started_at forward so that the next lock recomputes remaining
-                # correctly, regardless of how long this question has been paused.
-                # Invariant: now - started_at == time_limit - remaining (active elapsed).
-                virtual_start = datetime.now(timezone.utc) - timedelta(
-                    seconds=current_q["time_limit_seconds"] - remaining
+                await _resume(
+                    redis, room_code, room_state, session_id, current_q, remaining
                 )
-                await state.set_current_question(
-                    redis,
-                    session_id,
-                    current_q["question_id"],
-                    virtual_start,
-                    current_q["time_limit_seconds"],
-                    current_q["question_number"],
-                    current_q["total_questions"],
-                )
-            await state.set_room_state(redis, room_code, room_state)
-            if remaining > 0:
-                # Registered while the lock is held, so an advance (which cancels the
-                # timer under the same lock) can't miss it.
-                _cancel_timer(session_id)
-                _timer_tasks[session_id] = asyncio.ensure_future(
-                    _question_timer_task(
-                        session_id, room_code, current_q["question_id"], remaining
-                    )
-                )
+            else:
+                # Preserve manual reopening after time has run out.
+                await state.set_room_state(redis, room_code, room_state)
 
     event = E.QUESTION_LOCKED if new_locked else E.QUESTION_UNLOCKED
     await sio.emit(

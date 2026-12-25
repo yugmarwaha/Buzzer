@@ -2,6 +2,7 @@
 Redis-backed game state management with MySQL fallback.
 
 Key namespaces:
+  question_deadlines             → sorted set of room codes by next due timestamp
   room:{code}                    → room metadata JSON          TTL: 90 min (reset on any activity)
   session:{id}:players           → Set of active user_ids (capped at the quiz's max_players)
   session:{id}:hosts             → Set of connected HOST socket ids, shared by all workers
@@ -40,6 +41,7 @@ logger = structlog.get_logger()
 
 WORKER_ID = uuid.uuid4().hex
 LIVE_ROOMS = "live_rooms"
+DEADLINES = "question_deadlines"
 ROOM_TTL = 90 * 60  # 90 minutes in seconds
 SESSION_KEY_TTL = 24 * 60 * 60  # 24 hours: backstop for session:{id}:* keys
 
@@ -86,8 +88,23 @@ def _dist_key(session_id: str, question_id: int) -> str:
 # ---------------------------------------------------------------------------
 
 
-async def set_room_state(redis: Redis, code: str, data: dict) -> None:
-    await redis.set(_room_key(code), json.dumps(data), ex=ROOM_TTL)
+async def set_room_state(
+    redis: Redis, code: str, data: dict, *, current: dict | None = None
+) -> None:
+    pipe = redis.pipeline()
+    pipe.set(_room_key(code), json.dumps(data), ex=ROOM_TTL)
+    timer = data.get("timer")
+    if timer:
+        pipe.zadd(DEADLINES, {code: timer["deadline"]})
+    else:
+        pipe.zrem(DEADLINES, code)
+    if current is not None:
+        pipe.set(
+            _question_key(data["timer"]["session_id"]),
+            json.dumps(current),
+            ex=SESSION_KEY_TTL,
+        )
+    await pipe.execute()
 
 
 async def get_room_state(redis: Redis, code: str) -> dict | None:
@@ -216,7 +233,7 @@ async def refresh_room_ttl(redis: Redis, code: str) -> None:
 async def delete_room_state(redis: Redis, code: str, session_id: str) -> None:
     """Clean up all keys for a completed/abandoned room."""
     # Enumerate only this room's seats and question IDs. Remove the index entry
-    # in the same operation as the room itself.
+    # and the schedule in the same operation as the room itself.
     await redis.eval(
         """
 local raw = redis.call('GET', KEYS[1])
@@ -232,16 +249,19 @@ if room and room.question_ids then
     end
 end
 redis.call('SREM', KEYS[6], KEYS[1])
+redis.call('ZREM', KEYS[7], ARGV[2])
 return redis.call('UNLINK', KEYS[1], KEYS[2], KEYS[3], KEYS[4], KEYS[5])
 """,
-        6,
+        7,
         _room_key(code),
         _players_key(session_id),
         _question_key(session_id),
         _hosts_key(session_id),
         _host_away_key(session_id),
         LIVE_ROOMS,
+        DEADLINES,
         session_id,
+        code,
     )
 
 

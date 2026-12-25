@@ -424,10 +424,9 @@ exact order:
     `session:{id}:*`). Accepted.
 - **`complete_game`:** becomes a compare-and-set (`… WHERE status='IN_PROGRESS'`), so it can't
   overwrite ABANDONED.
-- **Leftover timers on other workers:** the listener only cancels tasks in its own process.
-  - A leftover `_question_timer_task` still emits `answer_phase_ended` to `{code}:host` first
-    (verified). After `close_room` that room has no sockets, so the emit reaches no one.
-  - It then finds no room state and skips the auto-lock and `QUESTION_LOCKED` broadcast.
+- **Question timers:** ending a room removes its Redis deadline. A worker that
+  already saw the deadline must still verify the room and version before
+  transitioning it. See [recovery](realtime.md#question-deadline-recovery).
 
 ## 7. Downloads, import/export, demo
 

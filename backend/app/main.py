@@ -17,8 +17,9 @@ from .config import settings
 from .redis_client import close_redis, get_redis
 from .routers import admin, auth, game, health, host, images, player
 from .schemas.images import MAX_REQUEST_BYTES
-from .services import live_rooms, metrics, state_service
+from .services import live_rooms, metrics, question_timers, state_service
 from .services.bootstrap import bootstrap_admin
+from .websocket.gateway import notify_deadline
 from .websocket.gateway import sio as _ws_server
 
 configure_logging()
@@ -33,11 +34,13 @@ async def lifespan(app: FastAPI):
     await bootstrap_admin()
     await redis.set(state_service.worker_key(state_service.WORKER_ID), 0, ex=6)
     publisher = asyncio.create_task(metrics.publish(redis))
+    scheduler = asyncio.create_task(question_timers.run(redis, notify_deadline))
     try:
         yield
     finally:
         publisher.cancel()
-        await asyncio.gather(publisher, return_exceptions=True)
+        scheduler.cancel()
+        await asyncio.gather(publisher, scheduler, return_exceptions=True)
     logger.info("shutdown")
     await close_redis()
 
