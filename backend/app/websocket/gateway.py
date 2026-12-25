@@ -17,6 +17,7 @@ Architecture notes:
 from __future__ import annotations
 
 import asyncio
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -32,7 +33,7 @@ from ..models.game import Question
 from ..models.session import GameSession, SessionQuestion, SessionScore
 from ..redis_client import get_redis
 from ..schemas.admin import NEW_TYPES
-from ..services import game_service, image_service
+from ..services import game_service, image_service, metrics
 from ..services import state_service as state
 from ..services.auth_service import get_user_by_id
 from . import events as E
@@ -174,6 +175,7 @@ def _answer_reveal(q: Question) -> dict:
 
 
 async def _emit_error(sid: str, message: str) -> None:
+    metrics.pending["errors"] += 1
     await sio.emit(E.ERROR, {"message": message}, to=sid)
 
 
@@ -801,11 +803,13 @@ async def connect(sid: str, _environ: dict, auth: dict | None) -> bool | None:
             return False
 
     await sio.save_session(sid, {"user_id": user.id})
+    metrics.sockets.add(sid)
     logger.info("socket_connected", sid=sid, user_id=user.id)
 
 
 @sio.event
 async def disconnect(sid: str) -> None:
+    metrics.sockets.discard(sid)
     ctx = _sid_ctx.pop(sid, None)
     if not ctx:
         return
@@ -1691,6 +1695,7 @@ async def on_submit_answer(sid: str, data: dict) -> None:
     room_code = ctx["room_code"]
     session_id = ctx["session_id"]
 
+    started = time.perf_counter()
     question_id = data.get("question_id")
     answer_data = data.get("answer_data") or {}
     answer_time_ms = data.get("answer_time_ms")
@@ -1841,6 +1846,7 @@ async def on_submit_answer(sid: str, data: dict) -> None:
             to=sid,
         )
 
+        metrics.answer(time.perf_counter() - started)
         # Notify host of updated answer count
         answered_count = await state.get_answered_count(redis, session_id, question_id)
         player_count = await state.get_player_count(redis, session_id)

@@ -21,7 +21,7 @@ import uuid
 
 import structlog
 from sqlalchemy import select
-from sqlalchemy.exc import OperationalError, ProgrammingError
+from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
 
 from ..config import settings
 from ..database import AsyncSessionLocal
@@ -41,6 +41,14 @@ async def bootstrap_admin() -> None:
         try:
             await _create_admin_if_missing()
             return
+        except IntegrityError:
+            # Another worker may have won the first-start insert race.
+            async with AsyncSessionLocal() as db:
+                if await db.scalar(
+                    select(User.id).where(User.role == "ADMIN").limit(1)
+                ):
+                    return
+            raise
         except ProgrammingError:
             # Fresh database: the schema doesn't exist yet.
             logger.warning(

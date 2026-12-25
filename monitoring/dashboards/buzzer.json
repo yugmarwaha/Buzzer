@@ -1,0 +1,180 @@
+{
+  "uid": "buzzer",
+  "title": "Buzzer live games",
+  "schemaVersion": 40,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Connected sockets",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "buzzer"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "buzzer_connections",
+          "legendFormat": "Connected sockets"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Live rooms",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "buzzer"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "buzzer_active_rooms",
+          "legendFormat": "Live rooms"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Occupied seats",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "buzzer"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "buzzer_occupied_seats",
+          "legendFormat": "Occupied seats"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Answer latency \u00b7 p95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "buzzer"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, rate(buzzer_answer_duration_seconds_bucket[1m]))",
+          "legendFormat": "Answer latency \u00b7 p95"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Accepted answers / second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "buzzer"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 9,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(buzzer_answer_duration_seconds_count[1m])",
+          "legendFormat": "Accepted answers / second"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "HTTP and socket errors / second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "buzzer"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 9,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(buzzer_errors_total[1m])",
+          "legendFormat": "HTTP and socket errors / second"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      }
+    }
+  ]
+}

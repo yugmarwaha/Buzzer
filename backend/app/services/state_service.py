@@ -38,6 +38,8 @@ from ..models.game import Question
 
 logger = structlog.get_logger()
 
+WORKER_ID = uuid.uuid4().hex
+LIVE_ROOMS = "live_rooms"
 ROOM_TTL = 90 * 60  # 90 minutes in seconds
 SESSION_KEY_TTL = 24 * 60 * 60  # 24 hours: backstop for session:{id}:* keys
 
@@ -213,19 +215,34 @@ async def refresh_room_ttl(redis: Redis, code: str) -> None:
 
 async def delete_room_state(redis: Redis, code: str, session_id: str) -> None:
     """Clean up all keys for a completed/abandoned room."""
-    keys = [
+    # Enumerate only this room's seats and question IDs. Remove the index entry
+    # in the same operation as the room itself.
+    await redis.eval(
+        """
+local raw = redis.call('GET', KEYS[1])
+local room = raw and cjson.decode(raw)
+if room and room.session_id and room.session_id ~= ARGV[1] then return 0 end
+local prefix = 'session:' .. ARGV[1] .. ':'
+for _, id in ipairs(redis.call('SMEMBERS', KEYS[2])) do
+    redis.call('UNLINK', prefix .. 'player:' .. id)
+end
+if room and room.question_ids then
+    for _, id in ipairs(room.question_ids) do
+        redis.call('UNLINK', prefix .. 'answered:' .. id, prefix .. 'dist:' .. id)
+    end
+end
+redis.call('SREM', KEYS[6], KEYS[1])
+return redis.call('UNLINK', KEYS[1], KEYS[2], KEYS[3], KEYS[4], KEYS[5])
+""",
+        6,
         _room_key(code),
         _players_key(session_id),
         _question_key(session_id),
         _hosts_key(session_id),
         _host_away_key(session_id),
-    ]
-    answered_keys = await redis.keys(f"session:{session_id}:answered:*")
-    dist_keys = await redis.keys(f"session:{session_id}:dist:*")
-    player_keys = await redis.keys(f"session:{session_id}:player:*")
-    all_keys = keys + answered_keys + dist_keys + player_keys
-    if all_keys:
-        await redis.delete(*all_keys)
+        LIVE_ROOMS,
+        session_id,
+    )
 
 
 ADVANCE_CLAIM_TTL = 5  # seconds
@@ -375,24 +392,34 @@ async def get_player_count(redis: Redis, session_id: str) -> int:
 # Host presence
 # ---------------------------------------------------------------------------
 #
-# Which HOST sockets are connected is kept in Redis, not in one process's memory, so
-# every worker gives the same answer to "is a host still here?". A worker that dies
-# without running its disconnect handlers leaves its socket ids behind until the key's
-# TTL; such a room is then not auto-abandoned and ends through its own room TTL.
+# Socket IDs include their owning worker so a crash cannot suppress a later
+# disconnect pause forever. Each worker renews its shared lease once a second.
+def worker_key(worker: str) -> str:
+    return f"worker:{worker}:connections"
 
 
 async def add_host_socket(redis: Redis, session_id: str, sid: str) -> None:
-    await redis.sadd(_hosts_key(session_id), sid)
+    await redis.sadd(_hosts_key(session_id), f"{WORKER_ID}:{sid}")
     await redis.expire(_hosts_key(session_id), SESSION_KEY_TTL)
 
 
 async def remove_host_socket(redis: Redis, session_id: str, sid: str) -> None:
-    await redis.srem(_hosts_key(session_id), sid)
+    await redis.srem(_hosts_key(session_id), f"{WORKER_ID}:{sid}", sid)
 
 
 async def host_connected(redis: Redis, session_id: str) -> bool:
-    """True if a HOST socket for this session is connected to any worker."""
-    return await redis.scard(_hosts_key(session_id)) > 0
+    key = _hosts_key(session_id)
+    for member in await redis.smembers(key):
+        owner, sep, _ = member.partition(":")
+        # Unprefixed entries belong to workers running the previous version.
+        if (
+            not sep
+            or owner == WORKER_ID
+            or await redis.get(worker_key(owner)) is not None
+        ):
+            return True
+        await redis.srem(key, member)
+    return False
 
 
 async def set_host_away(redis: Redis, session_id: str, ttl_seconds: int) -> None:

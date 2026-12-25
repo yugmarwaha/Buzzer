@@ -19,10 +19,11 @@ services:
       - .env
     environment:
       APP_ENV: production
+      MAX_ROOMS: ${LOAD_MAX_ROOMS:-50}
       # Lets the load test pass the per-IP rate limits; never set this in a real deployment.
       STRESS_TEST_KEY: ${STRESS_TEST_KEY:-local-load-test}
     ports:
-      - "${LOAD_PORT:-8020}:8000"
+      - "127.0.0.1:${LOAD_PORT:-8020}:8000"
     depends_on:
       mysql:
         condition: service_healthy
@@ -32,7 +33,7 @@ services:
       sh -c "alembic upgrade head &&
              exec uvicorn app.main:asgi_app --host 0.0.0.0 --port 8000 --workers ${WORKERS:-4}"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://localhost:8000/api/health').status != 200)"]
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://localhost:8000/api/health?details=false').status != 200)"]
       interval: 3s
       timeout: 3s
       retries: 40

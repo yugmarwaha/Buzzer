@@ -279,3 +279,28 @@ async def test_the_default_pool_drops_the_same_burst(clients):
         await redis.aclose()
     assert any(isinstance(r, MaxConnectionsError) for r in results)
     assert await state.get_answered_count(clients[0], SESSION, 7) < BURST
+
+
+async def test_capacity_lease_recovery(clients):
+    from app.services import live_rooms
+
+    redis = clients[0]
+    assert await live_rooms.reserve(redis, ROOM, "crashed", 1)
+    assert not await live_rooms.reserve(redis, "XYZABC", "other", 1)
+    assert 0 < await redis.ttl("room:" + ROOM) <= 30
+    await redis.pexpire("room:" + ROOM, 1)
+    await asyncio.sleep(0.02)
+    assert await live_rooms.reserve(redis, ROOM, "new", 1)
+    assert not await live_rooms.finish(redis, ROOM, "crashed", None)
+    assert await live_rooms.finish(redis, ROOM, "new", None)
+    assert await live_rooms.reserve(redis, "XYZABC", "other", 1)
+
+
+async def test_crashed_host_is_pruned_after_worker_lease_expires(clients):
+    redis = clients[0]
+    await redis.sadd(state._hosts_key(SESSION), "remote:tab")
+    await redis.set(state.worker_key("remote"), 1, px=100)
+    assert await state.host_connected(redis, SESSION)
+    await asyncio.sleep(0.12)
+    assert not await state.host_connected(redis, SESSION)
+    assert not await redis.smembers(state._hosts_key(SESSION))

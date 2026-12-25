@@ -26,6 +26,7 @@ from ..models.session import GameSession, SessionQuestion, SessionScore
 from ..models.user import User
 from ..schemas.admin import NEW_TYPES, is_grid_int, is_guess_number
 from ..schemas.game import ScoreResult
+from . import live_rooms
 from . import state_service as state
 from .access_service import get_game_for_host
 from .quiz_service import assert_not_archived
@@ -98,24 +99,6 @@ async def create_room(
     assert_not_archived(game)
     course_id = game.course_id
 
-    # Enforce global room limit — count only LOBBY/IN_PROGRESS rooms.
-    # COMPLETED/ABANDONED rooms may linger in Redis briefly for reconnection
-    # but do not consume a concurrent-room slot.
-    all_room_keys = await redis.keys("room:*")
-    room_count = 0
-    for key in all_room_keys:
-        key_str = key if isinstance(key, str) else key.decode()
-        if len(key_str) != 11:  # "room:" (5 chars) + 6-char code
-            continue
-        room_state_data = await state.get_room_state(redis, key_str[5:])
-        if room_state_data and room_state_data.get("status") in (
-            "LOBBY",
-            "IN_PROGRESS",
-        ):
-            room_count += 1
-    if room_count >= max_rooms:
-        raise ConflictError(f"Maximum of {max_rooms} concurrent rooms reached")
-
     room_code = await generate_room_code(redis)
 
     session = GameSession(
@@ -130,10 +113,18 @@ async def create_room(
     await db.flush()
     await db.refresh(session)
 
-    # Store room state in Redis
-    await state.set_room_state(
+    token = session.id
+    if not await live_rooms.reserve(redis, room_code, token, max_rooms):
+        raise ConflictError(f"Maximum of {max_rooms} concurrent rooms reached")
+    try:
+        await db.commit()
+    except BaseException:
+        await live_rooms.finish(redis, room_code, token, None)
+        raise
+    if not await live_rooms.finish(
         redis,
         room_code,
+        token,
         {
             "session_id": session.id,
             "game_id": game_id,
@@ -143,7 +134,10 @@ async def create_room(
             "max_players": game.max_players,
             "created_at": datetime.now(timezone.utc).isoformat(),
         },
-    )
+    ):
+        await db.execute(delete(GameSession).where(GameSession.id == token))
+        await db.commit()
+        raise ConflictError("Room reservation expired")
 
     logger.info(
         "room_created",

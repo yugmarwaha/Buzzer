@@ -2,17 +2,19 @@ from datetime import datetime, timezone
 
 import structlog
 from fastapi import APIRouter
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import text
 
 from ..database import DbSession
 from ..redis_client import get_redis
+from ..services import live_rooms, metrics
 
 router = APIRouter(tags=["health"])
 logger = structlog.get_logger()
 
 
 @router.get("/health")
-async def health_check(db: DbSession):
+async def health_check(db: DbSession, details: bool = True):
     mysql_status = "disconnected"
     redis_status = "disconnected"
     active_rooms = 0
@@ -27,17 +29,10 @@ async def health_check(db: DbSession):
     try:
         redis = await get_redis()
         await redis.ping()
+
+        if details:
+            active_rooms, active_players = await live_rooms.counts(redis)
         redis_status = "connected"
-
-        # Count active rooms and players from Redis
-        room_keys = await redis.keys("room:*")
-        active_rooms = len(room_keys)
-
-        player_counts = []
-        for key in room_keys:
-            count = await redis.scard(f"{key}:players")
-            player_counts.append(count)
-        active_players = sum(player_counts)
     except Exception as e:
         logger.error("health_redis_fail", error=str(e))
 
@@ -54,6 +49,16 @@ async def health_check(db: DbSession):
             "mysql": mysql_status,
             "redis": redis_status,
         },
-        "activeRooms": active_rooms,
-        "activePlayers": active_players,
+        **(
+            {"activeRooms": active_rooms, "activePlayers": active_players}
+            if details
+            else {}
+        ),
     }
+
+
+@router.get("/metrics", response_class=PlainTextResponse)
+async def prometheus():
+    return PlainTextResponse(
+        await metrics.render(await get_redis()), media_type="text/plain; version=0.0.4"
+    )

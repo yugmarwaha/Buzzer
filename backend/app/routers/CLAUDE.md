@@ -7,7 +7,7 @@ every router under `/api` (so `GET /health` below is served at `/api/health`).
 
 ## Contents
 - `__init__.py` — empty, package marker.
-- `health.py` — `GET /health`: pings MySQL and Redis, counts active rooms/players from Redis keys, returns `healthy`/`degraded` (the player count is currently always 0 — see Gotchas).
+- `health.py` — `GET /health`: pings MySQL and Redis, returns live rooms and occupied seats unless `details=false`. `/metrics` exposes shared Prometheus gauges and counters.
 - `auth.py` — `/auth/*`: login (password or dev netid fallback), OAuth2 callback (Traefik header-based), temp-token exchange, guest join, refresh, logout. Manages the httponly refresh-token cookie. The only rate-limited router in the app (see Gotchas).
 - `game.py` — `/game/*`: my-courses / my-active-sessions, room lifecycle (create — course comes from the quiz; get/ping; `DELETE /sessions/{id}` is an alias of "end room"), guest list/merge (session starter or admin), CSV export (any host of the session's course).
 - `host.py` — `/host/*` (T4): course-first quizzes (create/import/edit/archive/restore/export), questions, roster, T8 course images (`GET`/`POST /courses/{id}/images`, `PUT`/`DELETE /images/{id}`; the file is decoded in a threadpool before the course lock), active rooms + end room, finished sessions + CSV/HTML downloads. Every route checks HOST on the record's own course via `services/access_service`; children are loaded through their parent.
@@ -49,11 +49,6 @@ game flow happens over the socket.io gateway once a room exists.
 - `quiz_service.clean_prompt` (`bleach.clean`) sanitizes prompts on create/update/import —
   other modules (`report_service`, the websocket gateway) rely on this and ship the prompt
   onward unescaped; don't add a new write path without sanitizing it too.
-- `health.py`'s player count reads `room:{code}:players`, but the player set actually lives at
-  `session:{session_id}:players` (`state_service`) — the key never matches, so `activePlayers`
-  is always 0. `activeRooms` isn't hit by that bug, but it's a raw count of `room:*` keys,
-  including COMPLETED/ABANDONED rooms `complete_game` deliberately leaves in Redis — a different
-  (larger) number than what `game_service.create_room`'s `MAX_ROOMS` cap actually counts.
 - Most mutating `admin.py` handlers (updates, deletes, access grants/revokes, guest merge) rely
   on `DbSession`'s implicit commit-on-clean-return (before the response is sent) rather than calling `db.commit()` themselves; a
   handful of create endpoints commit explicitly. No enforced convention either way.

@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: Buzzer
+    type: file
+    options:
+      path: /opt/buzzer

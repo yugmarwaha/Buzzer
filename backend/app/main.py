@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 import socketio as _socketio
@@ -16,6 +17,7 @@ from .config import settings
 from .redis_client import close_redis, get_redis
 from .routers import admin, auth, game, health, host, images, player
 from .schemas.images import MAX_REQUEST_BYTES
+from .services import live_rooms, metrics, state_service
 from .services.bootstrap import bootstrap_admin
 from .websocket.gateway import sio as _ws_server
 
@@ -26,9 +28,16 @@ logger = structlog.get_logger()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("startup", env=settings.APP_ENV)
-    await get_redis()
+    redis = await get_redis()
+    await live_rooms.bootstrap(redis)
     await bootstrap_admin()
-    yield
+    await redis.set(state_service.worker_key(state_service.WORKER_ID), 0, ex=6)
+    publisher = asyncio.create_task(metrics.publish(redis))
+    try:
+        yield
+    finally:
+        publisher.cancel()
+        await asyncio.gather(publisher, return_exceptions=True)
     logger.info("shutdown")
     await close_redis()
 
@@ -48,6 +57,7 @@ async def limit_request_size(request: Request, call_next):
     # without Content-Length is still bounded by the per-route read caps.
     length = request.headers.get("content-length")
     if length and length.isdigit() and int(length) > MAX_REQUEST_BYTES:
+        metrics.pending["errors"] += 1
         return JSONResponse(
             status_code=413,
             content={
@@ -55,7 +65,14 @@ async def limit_request_size(request: Request, call_next):
                 "message": "Request is larger than 32 MiB",
             },
         )
-    return await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception:
+        metrics.pending["errors"] += 1
+        raise
+    if response.status_code >= 400:
+        metrics.pending["errors"] += 1
+    return response
 
 
 app.state.limiter = limiter
