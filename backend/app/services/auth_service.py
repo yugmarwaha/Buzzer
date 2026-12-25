@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import base64
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from typing import Literal
 
 import structlog
-from jose import jwt
+from jose import jwk, jwt
+from jose.backends.base import Key
 from passlib.context import CryptContext
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -95,6 +97,12 @@ def _public_key() -> str:
 # ---------------------------------------------------------------------------
 
 
+@lru_cache(maxsize=1)
+def _signing_key(pem: str) -> Key:
+    """Reuse the validated RS256 key per worker. A changed PEM replaces it."""
+    return jwk.construct(pem, algorithm="RS256")
+
+
 def _make_token(user_id: str, token_type: TokenType, expires_delta: timedelta) -> str:
     now = datetime.now(timezone.utc)
     payload = {
@@ -103,7 +111,7 @@ def _make_token(user_id: str, token_type: TokenType, expires_delta: timedelta) -
         "iat": now,
         "exp": now + expires_delta,
     }
-    return jwt.encode(payload, _private_key(), algorithm="RS256")
+    return jwt.encode(payload, _signing_key(_private_key()), algorithm="RS256")
 
 
 def create_access_token(user_id: str, role: str) -> str:
@@ -115,7 +123,7 @@ def create_access_token(user_id: str, role: str) -> str:
         "iat": now,
         "exp": now + timedelta(hours=2),
     }
-    return jwt.encode(payload, _private_key(), algorithm="RS256")
+    return jwt.encode(payload, _signing_key(_private_key()), algorithm="RS256")
 
 
 def create_refresh_token(user_id: str) -> str:

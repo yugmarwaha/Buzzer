@@ -197,3 +197,23 @@ class TestOauth2Callback:
         assert r.status_code == 200
         assert "temp_token" in r.text
         assert "oauth2_data" in r.text
+
+
+def test_guest_token_pairs_share_key_but_keep_distinct_claims():
+    from app.services import auth_service as auth
+    from jose import jwt
+
+    auth._signing_key.cache_clear()
+    tokens = [
+        (uid, auth.create_access_token(uid, "GUEST"), auth.create_refresh_token(uid))
+        for uid in ("guest-1", "guest-2")
+    ]
+    info = auth._signing_key.cache_info()
+    assert (info.misses, info.hits) == (1, 3)
+    for uid, access, refresh in tokens:
+        for token, kind, seconds in ((access, "access", 7200), (refresh, "refresh", 604800)):
+            assert jwt.get_unverified_header(token)["alg"] == "RS256"
+            claims = auth.decode_token(token)
+            assert claims["sub"] == uid and claims["token_type"] == kind
+            assert claims["exp"] - claims["iat"] == seconds
+            assert claims.get("role") == ("GUEST" if kind == "access" else None)

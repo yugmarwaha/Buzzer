@@ -1,0 +1,650 @@
+{
+  "room": null,
+  "integrity": {
+    "missing_acks": 0,
+    "duplicate_acks": 0,
+    "cross_room_events": 0,
+    "score_mismatches": 0
+  },
+  "base_url": "http://127.0.0.1:8034",
+  "players": 500,
+  "extra_joins_over_limit": 0,
+  "joins_refused_room_full": 0,
+  "questions": 5,
+  "think_max_s": 0.0,
+  "answers_sent": 2500,
+  "answers_acknowledged": 2500,
+  "answers_per_second": 204.8,
+  "join_wall_s": 4.18,
+  "total_wall_s": 53.22,
+  "latency": {
+    "join": {
+      "count": 500,
+      "p50_ms": 627.4,
+      "p95_ms": 2346.5,
+      "p99_ms": 2877.8,
+      "max_ms": 3330.4,
+      "mean_ms": 766.8
+    },
+    "question_fan_out": {
+      "count": 2500,
+      "p50_ms": 80.4,
+      "p95_ms": 274.0,
+      "p99_ms": 285.0,
+      "max_ms": 286.5,
+      "mean_ms": 117.2
+    },
+    "answer_round_trip": {
+      "count": 2500,
+      "p50_ms": 1249.3,
+      "p95_ms": 2355.0,
+      "p99_ms": 2577.8,
+      "max_ms": 2820.5,
+      "mean_ms": 1284.1
+    },
+    "results_fan_out": {
+      "count": 2500,
+      "p50_ms": 299.0,
+      "p95_ms": 1778.4,
+      "p99_ms": 2265.3,
+      "max_ms": 2336.0,
+      "mean_ms": 472.7
+    }
+  },
+  "problems": [],
+  "problem_count": 0,
+  "passed": true,
+  "guest_signin": {
+    "statuses": {
+      "200": 500
+    },
+    "wall_s": 31.38,
+    "successful_per_second": 15.9,
+    "latency": {
+      "count": 500,
+      "p50_ms": 15330.6,
+      "p95_ms": 28325.0,
+      "p99_ms": 31295.4,
+      "max_ms": 31308.3,
+      "mean_ms": 15372.3
+    },
+    "rooms": 10,
+    "players_per_room": 50,
+    "concurrency": "uncapped"
+  },
+  "rooms": [
+    {
+      "room": "R7QGP3",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8034",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 0.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 28.2,
+      "join_wall_s": 4.13,
+      "total_wall_s": 18.2,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 361.9,
+          "p95_ms": 1977.1,
+          "p99_ms": 2995.4,
+          "max_ms": 2995.4,
+          "mean_ms": 706.4
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 79.5,
+          "p95_ms": 264.2,
+          "p99_ms": 264.4,
+          "max_ms": 264.4,
+          "mean_ms": 119.6
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 1150.3,
+          "p95_ms": 2350.9,
+          "p99_ms": 2492.7,
+          "max_ms": 2496.1,
+          "mean_ms": 1342.7
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 447.5,
+          "p95_ms": 1862.0,
+          "p99_ms": 1892.6,
+          "max_ms": 1899.3,
+          "mean_ms": 788.6
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "J37JWQ",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8034",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 0.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 20.7,
+      "join_wall_s": 4.18,
+      "total_wall_s": 18.3,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 117.6,
+          "p95_ms": 2817.4,
+          "p99_ms": 2835.2,
+          "max_ms": 2835.2,
+          "mean_ms": 710.7
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 130.3,
+          "p95_ms": 276.1,
+          "p99_ms": 276.2,
+          "max_ms": 276.3,
+          "mean_ms": 147.1
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 1707.1,
+          "p95_ms": 2167.5,
+          "p99_ms": 2677.5,
+          "max_ms": 2690.8,
+          "mean_ms": 1581.0
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 122.8,
+          "p95_ms": 358.7,
+          "p99_ms": 390.5,
+          "max_ms": 396.2,
+          "mean_ms": 159.6
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "9MBRJG",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8034",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 0.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 22.3,
+      "join_wall_s": 4.09,
+      "total_wall_s": 18.1,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 832.2,
+          "p95_ms": 2221.7,
+          "p99_ms": 2388.2,
+          "max_ms": 2388.2,
+          "mean_ms": 819.9
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 102.5,
+          "p95_ms": 218.3,
+          "p99_ms": 218.4,
+          "max_ms": 218.5,
+          "mean_ms": 113.2
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 1150.3,
+          "p95_ms": 2423.3,
+          "p99_ms": 2460.4,
+          "max_ms": 2468.2,
+          "mean_ms": 1289.5
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 308.7,
+          "p95_ms": 510.6,
+          "p99_ms": 540.8,
+          "max_ms": 545.5,
+          "mean_ms": 310.4
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "6G8C63",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8034",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 0.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 22.1,
+      "join_wall_s": 4.13,
+      "total_wall_s": 18.02,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 346.5,
+          "p95_ms": 2346.5,
+          "p99_ms": 2748.1,
+          "max_ms": 2748.1,
+          "mean_ms": 756.5
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 85.7,
+          "p95_ms": 280.7,
+          "p99_ms": 280.8,
+          "max_ms": 280.8,
+          "mean_ms": 124.5
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 1648.6,
+          "p95_ms": 2368.8,
+          "p99_ms": 2413.3,
+          "max_ms": 2526.9,
+          "mean_ms": 1606.4
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 219.7,
+          "p95_ms": 710.8,
+          "p99_ms": 741.2,
+          "max_ms": 745.8,
+          "mean_ms": 296.9
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "DJFNFJ",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8034",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 0.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 35.7,
+      "join_wall_s": 4.13,
+      "total_wall_s": 18.3,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 318.7,
+          "p95_ms": 1823.1,
+          "p99_ms": 2643.8,
+          "max_ms": 2643.8,
+          "mean_ms": 664.9
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 60.7,
+          "p95_ms": 115.5,
+          "p99_ms": 116.4,
+          "max_ms": 116.5,
+          "mean_ms": 65.3
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 559.6,
+          "p95_ms": 2188.4,
+          "p99_ms": 2788.0,
+          "max_ms": 2820.5,
+          "mean_ms": 994.5
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 519.5,
+          "p95_ms": 1815.7,
+          "p99_ms": 1831.7,
+          "max_ms": 1832.9,
+          "mean_ms": 865.8
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "KRKXK3",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8034",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 0.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 24.5,
+      "join_wall_s": 4.13,
+      "total_wall_s": 18.19,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 544.9,
+          "p95_ms": 2167.6,
+          "p99_ms": 2422.9,
+          "max_ms": 2422.9,
+          "mean_ms": 667.6
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 61.1,
+          "p95_ms": 270.5,
+          "p99_ms": 270.7,
+          "max_ms": 270.7,
+          "mean_ms": 123.4
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 1580.7,
+          "p95_ms": 2217.3,
+          "p99_ms": 2471.0,
+          "max_ms": 2496.2,
+          "mean_ms": 1298.6
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 279.2,
+          "p95_ms": 1699.0,
+          "p99_ms": 1717.0,
+          "max_ms": 1721.2,
+          "mean_ms": 525.5
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "V62Q88",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8034",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 0.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 21.7,
+      "join_wall_s": 4.12,
+      "total_wall_s": 18.3,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 125.3,
+          "p95_ms": 1881.5,
+          "p99_ms": 2448.7,
+          "max_ms": 2448.7,
+          "mean_ms": 636.8
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 66.0,
+          "p95_ms": 286.4,
+          "p99_ms": 286.5,
+          "max_ms": 286.5,
+          "mean_ms": 140.4
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 1168.8,
+          "p95_ms": 2053.1,
+          "p99_ms": 2612.5,
+          "max_ms": 2622.4,
+          "mean_ms": 1255.1
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 264.1,
+          "p95_ms": 366.2,
+          "p99_ms": 387.7,
+          "max_ms": 389.9,
+          "mean_ms": 248.2
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "W6BAC5",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8034",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 0.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 25.9,
+      "join_wall_s": 4.11,
+      "total_wall_s": 18.17,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 1028.5,
+          "p95_ms": 3049.5,
+          "p99_ms": 3330.4,
+          "max_ms": 3330.4,
+          "mean_ms": 996.0
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 62.8,
+          "p95_ms": 243.0,
+          "p99_ms": 243.2,
+          "max_ms": 243.3,
+          "mean_ms": 105.9
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 1013.4,
+          "p95_ms": 2348.0,
+          "p99_ms": 2430.3,
+          "max_ms": 2435.3,
+          "mean_ms": 1116.3
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 530.0,
+          "p95_ms": 783.4,
+          "p99_ms": 830.6,
+          "max_ms": 836.8,
+          "mean_ms": 468.0
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "YWBQCB",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8034",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 0.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 21.7,
+      "join_wall_s": 4.07,
+      "total_wall_s": 18.41,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 997.0,
+          "p95_ms": 2656.9,
+          "p99_ms": 3067.0,
+          "max_ms": 3067.0,
+          "mean_ms": 979.5
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 77.5,
+          "p95_ms": 229.5,
+          "p99_ms": 231.1,
+          "max_ms": 231.2,
+          "mean_ms": 110.0
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 1445.9,
+          "p95_ms": 2577.7,
+          "p99_ms": 2642.4,
+          "max_ms": 2663.6,
+          "mean_ms": 1519.0
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 264.4,
+          "p95_ms": 435.2,
+          "p99_ms": 452.0,
+          "max_ms": 454.5,
+          "mean_ms": 253.5
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "68R4SE",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8034",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 0.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 31.9,
+      "join_wall_s": 4.12,
+      "total_wall_s": 17.38,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 122.6,
+          "p95_ms": 2524.3,
+          "p99_ms": 2877.8,
+          "max_ms": 2877.8,
+          "mean_ms": 729.5
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 60.4,
+          "p95_ms": 254.2,
+          "p99_ms": 255.3,
+          "max_ms": 255.4,
+          "mean_ms": 122.2
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 802.8,
+          "p95_ms": 1692.3,
+          "p99_ms": 2075.0,
+          "max_ms": 2082.5,
+          "mean_ms": 837.6
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 415.5,
+          "p95_ms": 2302.5,
+          "p99_ms": 2329.8,
+          "max_ms": 2336.0,
+          "mean_ms": 811.0
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    }
+  ],
+  "seed": 1,
+  "slowest_room": "YWBQCB",
+  "client_cpu_percent": 10.4
+}
