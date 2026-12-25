@@ -71,8 +71,7 @@ export interface QuestionPayload {
 export interface AnswerStatusPayload {
   questionId: number;
   userId: string;
-  displayName: string;
-  answered: boolean;
+  userIds?: string[];
   answeredCount: number;
   totalPlayers: number;
 }

@@ -198,7 +198,7 @@ async def test_disconnect_during_batch_does_not_cancel_other_players(
         resume.set()
     await asyncio.wait_for(second, 1)
     assert len(rows) == 2
-    assert any(e == E.ANSWER_RECEIVED and sid == "other" for e, _, sid in emits)
+    assert any(e == E.ANSWER_RECEIVED and sid == ["p-sid", "other"] for e, _, sid in emits)
 
 
 async def test_batch_isolates_invalid_and_duplicate_answers(wired, monkeypatch):
@@ -229,6 +229,27 @@ async def test_batch_isolates_invalid_and_duplicate_answers(wired, monkeypatch):
     emits.clear()
     await gw.on_submit_answer("b", ANSWER)
     assert len(rows) == 3
+
+
+async def test_grouped_replies_keep_different_scores_private(wired, monkeypatch):
+    redis, emits, _, _ = wired
+    await _open_question(redis)
+    for uid in ("a", "b", "c", "d"):
+        monkeypatch.setitem(gw._sid_ctx, uid, {**gw._sid_ctx["p-sid"], "user_id": uid})
+        await state.add_player(redis, SESSION, uid, uid, is_guest=True)
+    await state.apply_scores(redis, SESSION, QID, {"b": (5, [])})
+    await asyncio.gather(
+        gw.on_submit_answer("a", ANSWER),
+        gw.on_submit_answer("b", ANSWER),
+        gw.on_submit_answer("c", ANSWER),
+        gw.on_submit_answer("d", {**ANSWER, "answer_data": {"selectedIndex": 0}}),
+    )
+    replies = {p["totalScore"]: to for e, p, to in emits if e == E.ANSWER_RECEIVED}
+    assert replies == {100: ["a", "c"], 105: "b", 0: "d"}
+    updates = [p for e, p, _ in emits if e == E.ANSWER_STATUS]
+    assert len(updates) == 1
+    assert updates[0]["answeredCount"] == 4
+    assert updates[0]["userIds"] == ["a", "b", "c", "d"]
 
 
 async def test_concurrent_double_submit_scores_once(wired):

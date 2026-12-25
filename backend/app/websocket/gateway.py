@@ -1655,22 +1655,35 @@ async def _flush_answers(key: _BatchKey, batch: list[_Submission]) -> None:
         return
 
     # Submitters are connected to this worker. Host sockets may be remote.
-    async def acknowledge(item, answer, total):
+    # Socket.IO encodes once per distinct private reply. Only group sockets
+    # when every field (including the running total) is identical.
+    replies: dict[tuple[bool, float, float], list[_Submission]] = {}
+    for item, answer, total in saved:
+        result = answer.result
+        replies.setdefault(
+            (result.is_correct, result.points_awarded, total), []
+        ).append(item)
+
+    async def acknowledge(key, items):
+        correct, points, total = key
+        recipients = [item.sid for item in items]
         await sio.emit(
             E.ANSWER_RECEIVED,
             {
                 "questionId": qid,
-                "isCorrect": answer.result.is_correct,
-                "pointsAwarded": answer.result.points_awarded,
+                "isCorrect": correct,
+                "pointsAwarded": points,
                 "totalScore": total,
             },
-            to=item.sid,
+            to=recipients if len(recipients) > 1 else recipients[0],
             ignore_queue=True,
         )
-        metrics.answer(time.perf_counter() - item.started)
+        finished = time.perf_counter()
+        for item in items:
+            metrics.answer(finished - item.started)
 
     await asyncio.gather(
-        *(acknowledge(*row) for row in saved),
+        *(acknowledge(key, items) for key, items in replies.items()),
         *(
             sio.emit(
                 E.ANSWER_RECEIVED,
@@ -1687,13 +1700,13 @@ async def _flush_answers(key: _BatchKey, batch: list[_Submission]) -> None:
     answered = await state.get_answered_count(redis, session_id, qid)
     players = await state.get_player_count(redis, session_id)
     counts = {"questionId": qid, "answeredCount": answered, "totalPlayers": players}
-    await asyncio.gather(
-        *(
-            sio.emit(
-                E.ANSWER_STATUS, {**counts, "userId": item.user_id}, to=_host_room(code)
-            )
-            for item, _, _ in saved
-        )
+    # The host renders the aggregate count. Send one update per batch
+    # and include all new IDs alongside the last submitter for older hosts.
+    users = [item.user_id for item, _, _ in saved]
+    await sio.emit(
+        E.ANSWER_STATUS,
+        {**counts, "userId": users[-1], "userIds": users},
+        to=_host_room(code),
     )
     if players and answered >= players:
 

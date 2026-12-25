@@ -40,7 +40,7 @@ socket.emit("submit_answer", {
 **4. The server fans out three different notifications** — this is the part REST can't do:
 
 - To **the answering player** only: `answer_received` — `{questionId, isCorrect, pointsAwarded, totalScore}`.
-- To **the host screen** only: `answer_status` — `{questionId, userId, answeredCount, totalPlayers}` (this is how the host's live "12/30 answered" counter works).
+- To **the host screen** only: `answer_status` once per committed batch. `answeredCount` and `totalPlayers` drive the live counter for `questionId`. `userIds` lists the batch and `userId` is its last player.
 - If that was the **last** unanswered player: `answer_phase_ended` to the host, and the server cancels the question countdown timer.
 
 Meanwhile every player who *didn't* answer receives nothing — their screens change only when the host advances and the server broadcasts `question_results` and then the next `new_question` to the whole room.
