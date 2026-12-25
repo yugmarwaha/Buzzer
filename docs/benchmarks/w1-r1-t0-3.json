@@ -1,0 +1,1085 @@
+{
+  "room": null,
+  "integrity": {
+    "missing_acks": 0,
+    "duplicate_acks": 0,
+    "cross_room_events": 0,
+    "score_mismatches": 0
+  },
+  "base_url": "http://127.0.0.1:8030",
+  "players": 500,
+  "extra_joins_over_limit": 0,
+  "joins_refused_room_full": 0,
+  "questions": 5,
+  "think_max_s": 0.0,
+  "answers_sent": 2500,
+  "answers_acknowledged": 2500,
+  "answers_per_second": 398.4,
+  "join_wall_s": 1.4,
+  "total_wall_s": 33.25,
+  "latency": {
+    "join": {
+      "count": 500,
+      "p50_ms": 34.0,
+      "p95_ms": 60.4,
+      "p99_ms": 82.4,
+      "max_ms": 106.5,
+      "mean_ms": 38.0
+    },
+    "question_fan_out": {
+      "count": 2500,
+      "p50_ms": 25.2,
+      "p95_ms": 48.0,
+      "p99_ms": 48.7,
+      "max_ms": 48.8,
+      "mean_ms": 28.6
+    },
+    "answer_round_trip": {
+      "count": 2500,
+      "p50_ms": 682.5,
+      "p95_ms": 1221.9,
+      "p99_ms": 1390.3,
+      "max_ms": 1440.4,
+      "mean_ms": 701.2
+    },
+    "results_fan_out": {
+      "count": 2500,
+      "p50_ms": 97.3,
+      "p95_ms": 162.4,
+      "p99_ms": 177.4,
+      "max_ms": 183.7,
+      "mean_ms": 98.6
+    }
+  },
+  "problems": [],
+  "problem_count": 0,
+  "passed": true,
+  "rooms": [
+    {
+      "room": "T5M8AN",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8030",
+      "players": 500,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 0.0,
+      "answers_sent": 2500,
+      "answers_acknowledged": 2500,
+      "answers_per_second": 398.4,
+      "join_wall_s": 1.4,
+      "total_wall_s": 9.22,
+      "latency": {
+        "join": {
+          "count": 500,
+          "p50_ms": 34.0,
+          "p95_ms": 60.4,
+          "p99_ms": 82.4,
+          "max_ms": 106.5,
+          "mean_ms": 38.0
+        },
+        "question_fan_out": {
+          "count": 2500,
+          "p50_ms": 25.2,
+          "p95_ms": 48.0,
+          "p99_ms": 48.7,
+          "max_ms": 48.8,
+          "mean_ms": 28.6
+        },
+        "answer_round_trip": {
+          "count": 2500,
+          "p50_ms": 682.5,
+          "p95_ms": 1221.9,
+          "p99_ms": 1390.3,
+          "max_ms": 1440.4,
+          "mean_ms": 701.2
+        },
+        "results_fan_out": {
+          "count": 2500,
+          "p50_ms": 97.3,
+          "p95_ms": 162.4,
+          "p99_ms": 177.4,
+          "max_ms": 183.7,
+          "mean_ms": 98.6
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    }
+  ],
+  "seed": 3,
+  "slowest_room": "T5M8AN",
+  "client_cpu_percent": 9.4,
+  "workers": 1,
+  "server_samples": [
+    [
+      "backend",
+      31.57,
+      "140.3MiB"
+    ],
+    [
+      "mysql",
+      11.38,
+      "504.4MiB"
+    ],
+    [
+      "redis",
+      3.15,
+      "23.39MiB"
+    ],
+    [
+      "backend",
+      31.57,
+      "140.3MiB"
+    ],
+    [
+      "mysql",
+      11.38,
+      "504.4MiB"
+    ],
+    [
+      "redis",
+      3.15,
+      "23.39MiB"
+    ],
+    [
+      "backend",
+      118.15,
+      "140.3MiB"
+    ],
+    [
+      "mysql",
+      2.24,
+      "504.8MiB"
+    ],
+    [
+      "redis",
+      0.14,
+      "23.41MiB"
+    ],
+    [
+      "backend",
+      118.15,
+      "140.3MiB"
+    ],
+    [
+      "mysql",
+      2.24,
+      "504.8MiB"
+    ],
+    [
+      "redis",
+      0.14,
+      "23.41MiB"
+    ],
+    [
+      "backend",
+      126.44,
+      "140.3MiB"
+    ],
+    [
+      "mysql",
+      2.62,
+      "504.9MiB"
+    ],
+    [
+      "redis",
+      0.91,
+      "23.32MiB"
+    ],
+    [
+      "backend",
+      126.44,
+      "140.3MiB"
+    ],
+    [
+      "mysql",
+      2.62,
+      "504.9MiB"
+    ],
+    [
+      "redis",
+      0.91,
+      "23.32MiB"
+    ],
+    [
+      "backend",
+      122.53,
+      "140.4MiB"
+    ],
+    [
+      "mysql",
+      2.85,
+      "505.6MiB"
+    ],
+    [
+      "redis",
+      0.17,
+      "23.56MiB"
+    ],
+    [
+      "backend",
+      122.53,
+      "140.4MiB"
+    ],
+    [
+      "mysql",
+      2.85,
+      "505.6MiB"
+    ],
+    [
+      "redis",
+      0.17,
+      "23.56MiB"
+    ],
+    [
+      "backend",
+      122.92,
+      "140.1MiB"
+    ],
+    [
+      "mysql",
+      4.61,
+      "505.4MiB"
+    ],
+    [
+      "redis",
+      0.15,
+      "23.13MiB"
+    ],
+    [
+      "backend",
+      122.92,
+      "140.1MiB"
+    ],
+    [
+      "mysql",
+      4.61,
+      "505.4MiB"
+    ],
+    [
+      "redis",
+      0.15,
+      "23.13MiB"
+    ],
+    [
+      "backend",
+      126.91,
+      "151MiB"
+    ],
+    [
+      "mysql",
+      3.13,
+      "505.3MiB"
+    ],
+    [
+      "redis",
+      0.14,
+      "23.38MiB"
+    ],
+    [
+      "backend",
+      126.91,
+      "151MiB"
+    ],
+    [
+      "mysql",
+      3.13,
+      "505.3MiB"
+    ],
+    [
+      "redis",
+      0.14,
+      "23.38MiB"
+    ],
+    [
+      "backend",
+      123.66,
+      "140.7MiB"
+    ],
+    [
+      "mysql",
+      2.88,
+      "505.4MiB"
+    ],
+    [
+      "redis",
+      0.12,
+      "23.38MiB"
+    ],
+    [
+      "backend",
+      123.66,
+      "140.7MiB"
+    ],
+    [
+      "mysql",
+      2.88,
+      "505.4MiB"
+    ],
+    [
+      "redis",
+      0.12,
+      "23.38MiB"
+    ],
+    [
+      "backend",
+      122.75,
+      "140.6MiB"
+    ],
+    [
+      "mysql",
+      3.03,
+      "505.2MiB"
+    ],
+    [
+      "redis",
+      1.01,
+      "23.84MiB"
+    ],
+    [
+      "backend",
+      122.75,
+      "140.6MiB"
+    ],
+    [
+      "mysql",
+      3.03,
+      "505.2MiB"
+    ],
+    [
+      "redis",
+      1.01,
+      "23.84MiB"
+    ],
+    [
+      "backend",
+      119.26,
+      "140.5MiB"
+    ],
+    [
+      "mysql",
+      2.85,
+      "505.1MiB"
+    ],
+    [
+      "redis",
+      0.12,
+      "23.84MiB"
+    ],
+    [
+      "backend",
+      119.26,
+      "140.5MiB"
+    ],
+    [
+      "mysql",
+      2.85,
+      "505.1MiB"
+    ],
+    [
+      "redis",
+      0.12,
+      "23.84MiB"
+    ],
+    [
+      "backend",
+      125.93,
+      "150.6MiB"
+    ],
+    [
+      "mysql",
+      4.74,
+      "505.4MiB"
+    ],
+    [
+      "redis",
+      0.15,
+      "23.58MiB"
+    ],
+    [
+      "backend",
+      125.93,
+      "150.6MiB"
+    ],
+    [
+      "mysql",
+      4.74,
+      "505.4MiB"
+    ],
+    [
+      "redis",
+      0.15,
+      "23.58MiB"
+    ],
+    [
+      "backend",
+      124.24,
+      "140MiB"
+    ],
+    [
+      "mysql",
+      3.42,
+      "505.9MiB"
+    ],
+    [
+      "redis",
+      0.15,
+      "23.58MiB"
+    ],
+    [
+      "backend",
+      124.24,
+      "140MiB"
+    ],
+    [
+      "mysql",
+      3.42,
+      "505.9MiB"
+    ],
+    [
+      "redis",
+      0.15,
+      "23.58MiB"
+    ],
+    [
+      "backend",
+      119.45,
+      "139.9MiB"
+    ],
+    [
+      "mysql",
+      2.8,
+      "505.6MiB"
+    ],
+    [
+      "redis",
+      0.15,
+      "23.83MiB"
+    ],
+    [
+      "backend",
+      119.45,
+      "139.9MiB"
+    ],
+    [
+      "mysql",
+      2.8,
+      "505.6MiB"
+    ],
+    [
+      "redis",
+      0.15,
+      "23.83MiB"
+    ],
+    [
+      "backend",
+      121.69,
+      "139.9MiB"
+    ],
+    [
+      "mysql",
+      3.03,
+      "505.8MiB"
+    ],
+    [
+      "redis",
+      1.02,
+      "23.92MiB"
+    ],
+    [
+      "backend",
+      121.69,
+      "139.9MiB"
+    ],
+    [
+      "mysql",
+      3.03,
+      "505.8MiB"
+    ],
+    [
+      "redis",
+      1.02,
+      "23.92MiB"
+    ],
+    [
+      "backend",
+      123.8,
+      "140MiB"
+    ],
+    [
+      "mysql",
+      2.99,
+      "505.7MiB"
+    ],
+    [
+      "redis",
+      0.17,
+      "23.91MiB"
+    ],
+    [
+      "backend",
+      123.8,
+      "140MiB"
+    ],
+    [
+      "mysql",
+      2.99,
+      "505.7MiB"
+    ],
+    [
+      "redis",
+      0.17,
+      "23.91MiB"
+    ],
+    [
+      "backend",
+      123.12,
+      "139.9MiB"
+    ],
+    [
+      "mysql",
+      4.4,
+      "505.6MiB"
+    ],
+    [
+      "redis",
+      0.12,
+      "23.67MiB"
+    ],
+    [
+      "backend",
+      123.12,
+      "139.9MiB"
+    ],
+    [
+      "mysql",
+      4.4,
+      "505.6MiB"
+    ],
+    [
+      "redis",
+      0.12,
+      "23.67MiB"
+    ],
+    [
+      "backend",
+      126.12,
+      "139.9MiB"
+    ],
+    [
+      "mysql",
+      3.48,
+      "505.9MiB"
+    ],
+    [
+      "redis",
+      0.19,
+      "22.61MiB"
+    ],
+    [
+      "backend",
+      126.12,
+      "139.9MiB"
+    ],
+    [
+      "mysql",
+      3.48,
+      "505.9MiB"
+    ],
+    [
+      "redis",
+      0.19,
+      "22.61MiB"
+    ],
+    [
+      "backend",
+      126.55,
+      "150.9MiB"
+    ],
+    [
+      "mysql",
+      2.7,
+      "506MiB"
+    ],
+    [
+      "redis",
+      0.14,
+      "22.61MiB"
+    ],
+    [
+      "backend",
+      126.55,
+      "150.9MiB"
+    ],
+    [
+      "mysql",
+      2.7,
+      "506MiB"
+    ],
+    [
+      "redis",
+      0.14,
+      "22.61MiB"
+    ],
+    [
+      "backend",
+      121.05,
+      "140.5MiB"
+    ],
+    [
+      "mysql",
+      2.68,
+      "506MiB"
+    ],
+    [
+      "redis",
+      0.94,
+      "22.79MiB"
+    ],
+    [
+      "backend",
+      121.05,
+      "140.5MiB"
+    ],
+    [
+      "mysql",
+      2.68,
+      "506MiB"
+    ],
+    [
+      "redis",
+      0.94,
+      "22.79MiB"
+    ],
+    [
+      "backend",
+      123.09,
+      "140.5MiB"
+    ],
+    [
+      "mysql",
+      2.71,
+      "506MiB"
+    ],
+    [
+      "redis",
+      0.14,
+      "22.79MiB"
+    ],
+    [
+      "backend",
+      123.09,
+      "140.5MiB"
+    ],
+    [
+      "mysql",
+      2.71,
+      "506MiB"
+    ],
+    [
+      "redis",
+      0.14,
+      "22.79MiB"
+    ],
+    [
+      "backend",
+      125.01,
+      "140.5MiB"
+    ],
+    [
+      "mysql",
+      4.96,
+      "505.5MiB"
+    ],
+    [
+      "redis",
+      0.14,
+      "22.79MiB"
+    ],
+    [
+      "backend",
+      125.01,
+      "140.5MiB"
+    ],
+    [
+      "mysql",
+      4.96,
+      "505.5MiB"
+    ],
+    [
+      "redis",
+      0.14,
+      "22.79MiB"
+    ],
+    [
+      "backend",
+      128.81,
+      "150.9MiB"
+    ],
+    [
+      "mysql",
+      3.1,
+      "505.6MiB"
+    ],
+    [
+      "redis",
+      0.13,
+      "22.79MiB"
+    ],
+    [
+      "backend",
+      128.81,
+      "150.9MiB"
+    ],
+    [
+      "mysql",
+      3.1,
+      "505.6MiB"
+    ],
+    [
+      "redis",
+      0.13,
+      "22.79MiB"
+    ],
+    [
+      "backend",
+      122.36,
+      "140.4MiB"
+    ],
+    [
+      "mysql",
+      3.13,
+      "505.6MiB"
+    ],
+    [
+      "redis",
+      0.14,
+      "22.78MiB"
+    ],
+    [
+      "backend",
+      122.36,
+      "140.4MiB"
+    ],
+    [
+      "mysql",
+      3.13,
+      "505.6MiB"
+    ],
+    [
+      "redis",
+      0.14,
+      "22.78MiB"
+    ],
+    [
+      "backend",
+      114.81,
+      "140.2MiB"
+    ],
+    [
+      "mysql",
+      2.3,
+      "505.9MiB"
+    ],
+    [
+      "redis",
+      0.94,
+      "22.3MiB"
+    ],
+    [
+      "backend",
+      114.81,
+      "140.2MiB"
+    ],
+    [
+      "mysql",
+      2.3,
+      "505.9MiB"
+    ],
+    [
+      "redis",
+      0.94,
+      "22.3MiB"
+    ],
+    [
+      "backend",
+      117.15,
+      "140MiB"
+    ],
+    [
+      "mysql",
+      1.8,
+      "505.9MiB"
+    ],
+    [
+      "redis",
+      0.1,
+      "22.29MiB"
+    ],
+    [
+      "backend",
+      117.15,
+      "140MiB"
+    ],
+    [
+      "mysql",
+      1.8,
+      "505.9MiB"
+    ],
+    [
+      "redis",
+      0.1,
+      "22.29MiB"
+    ],
+    [
+      "backend",
+      108.58,
+      "140MiB"
+    ],
+    [
+      "mysql",
+      13.49,
+      "505.2MiB"
+    ],
+    [
+      "redis",
+      4.42,
+      "22.46MiB"
+    ],
+    [
+      "backend",
+      108.58,
+      "140MiB"
+    ],
+    [
+      "mysql",
+      13.49,
+      "505.2MiB"
+    ],
+    [
+      "redis",
+      4.42,
+      "22.46MiB"
+    ],
+    [
+      "backend",
+      107.87,
+      "145.2MiB"
+    ],
+    [
+      "mysql",
+      17.32,
+      "505.7MiB"
+    ],
+    [
+      "redis",
+      8.82,
+      "22.51MiB"
+    ],
+    [
+      "backend",
+      107.87,
+      "145.2MiB"
+    ],
+    [
+      "mysql",
+      17.32,
+      "505.7MiB"
+    ],
+    [
+      "redis",
+      8.82,
+      "22.51MiB"
+    ],
+    [
+      "backend",
+      108.02,
+      "147.2MiB"
+    ],
+    [
+      "mysql",
+      22.34,
+      "506MiB"
+    ],
+    [
+      "redis",
+      12.19,
+      "22.61MiB"
+    ],
+    [
+      "backend",
+      108.02,
+      "147.2MiB"
+    ],
+    [
+      "mysql",
+      22.34,
+      "506MiB"
+    ],
+    [
+      "redis",
+      12.19,
+      "22.61MiB"
+    ],
+    [
+      "backend",
+      115.61,
+      "140.6MiB"
+    ],
+    [
+      "mysql",
+      29.76,
+      "505.8MiB"
+    ],
+    [
+      "redis",
+      14.22,
+      "22.83MiB"
+    ],
+    [
+      "backend",
+      115.61,
+      "140.6MiB"
+    ],
+    [
+      "mysql",
+      29.76,
+      "505.8MiB"
+    ],
+    [
+      "redis",
+      14.22,
+      "22.83MiB"
+    ],
+    [
+      "backend",
+      111.56,
+      "142.2MiB"
+    ],
+    [
+      "mysql",
+      25.43,
+      "506MiB"
+    ],
+    [
+      "redis",
+      12.32,
+      "22.75MiB"
+    ],
+    [
+      "backend",
+      111.56,
+      "142.2MiB"
+    ],
+    [
+      "mysql",
+      25.43,
+      "506MiB"
+    ],
+    [
+      "redis",
+      12.32,
+      "22.75MiB"
+    ],
+    [
+      "backend",
+      109.32,
+      "144.7MiB"
+    ],
+    [
+      "mysql",
+      24.64,
+      "506.2MiB"
+    ],
+    [
+      "redis",
+      12.14,
+      "22.98MiB"
+    ],
+    [
+      "backend",
+      109.32,
+      "144.7MiB"
+    ],
+    [
+      "mysql",
+      24.64,
+      "506.2MiB"
+    ],
+    [
+      "redis",
+      12.14,
+      "22.98MiB"
+    ],
+    [
+      "backend",
+      115.5,
+      "143MiB"
+    ],
+    [
+      "mysql",
+      26.71,
+      "506.1MiB"
+    ],
+    [
+      "redis",
+      19.25,
+      "23.32MiB"
+    ],
+    [
+      "backend",
+      115.5,
+      "143MiB"
+    ],
+    [
+      "mysql",
+      26.71,
+      "506.1MiB"
+    ],
+    [
+      "redis",
+      19.25,
+      "23.32MiB"
+    ],
+    [
+      "backend",
+      112.01,
+      "142.9MiB"
+    ],
+    [
+      "mysql",
+      27.63,
+      "506MiB"
+    ],
+    [
+      "redis",
+      12.54,
+      "23.33MiB"
+    ],
+    [
+      "backend",
+      112.01,
+      "142.9MiB"
+    ],
+    [
+      "mysql",
+      27.63,
+      "506MiB"
+    ],
+    [
+      "redis",
+      12.54,
+      "23.33MiB"
+    ]
+  ],
+  "base_commit": "f25630ac9e9c414b9663be7960d39656612674d8",
+  "machine": "arm64",
+  "python": "3.13.3"
+}

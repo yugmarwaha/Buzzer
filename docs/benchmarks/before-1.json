@@ -1,0 +1,50 @@
+{
+  "base_url": "http://127.0.0.1:8020",
+  "players": 500,
+  "extra_joins_over_limit": 0,
+  "joins_refused_room_full": 0,
+  "questions": 5,
+  "think_max_s": 0.0,
+  "answers_sent": 2500,
+  "answers_acknowledged": 2500,
+  "answers_per_second": 758.2,
+  "join_wall_s": 0.81,
+  "total_wall_s": 5.46,
+  "latency": {
+    "join": {
+      "count": 500,
+      "p50_ms": 22.5,
+      "p95_ms": 38.1,
+      "p99_ms": 41.6,
+      "max_ms": 44.9,
+      "mean_ms": 23.8
+    },
+    "question_fan_out": {
+      "count": 2500,
+      "p50_ms": 26.5,
+      "p95_ms": 72.2,
+      "p99_ms": 73.9,
+      "max_ms": 74.1,
+      "mean_ms": 31.9
+    },
+    "answer_round_trip": {
+      "count": 2500,
+      "p50_ms": 342.8,
+      "p95_ms": 587.4,
+      "p99_ms": 646.8,
+      "max_ms": 676.8,
+      "mean_ms": 343.0
+    },
+    "results_fan_out": {
+      "count": 2500,
+      "p50_ms": 71.8,
+      "p95_ms": 118.2,
+      "p99_ms": 128.5,
+      "max_ms": 133.6,
+      "mean_ms": 73.5
+    }
+  },
+  "problems": [],
+  "problem_count": 0,
+  "passed": true
+}

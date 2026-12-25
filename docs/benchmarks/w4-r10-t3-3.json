@@ -1,0 +1,1463 @@
+{
+  "room": null,
+  "integrity": {
+    "missing_acks": 0,
+    "duplicate_acks": 0,
+    "cross_room_events": 0,
+    "score_mismatches": 0
+  },
+  "base_url": "http://127.0.0.1:8030",
+  "players": 500,
+  "extra_joins_over_limit": 0,
+  "joins_refused_room_full": 0,
+  "questions": 5,
+  "think_max_s": 3.0,
+  "answers_sent": 2500,
+  "answers_acknowledged": 2500,
+  "answers_per_second": 164.7,
+  "join_wall_s": 0.75,
+  "total_wall_s": 27.6,
+  "latency": {
+    "join": {
+      "count": 500,
+      "p50_ms": 19.6,
+      "p95_ms": 81.1,
+      "p99_ms": 108.3,
+      "max_ms": 118.6,
+      "mean_ms": 25.0
+    },
+    "question_fan_out": {
+      "count": 2500,
+      "p50_ms": 24.1,
+      "p95_ms": 36.8,
+      "p99_ms": 38.8,
+      "max_ms": 39.4,
+      "mean_ms": 24.1
+    },
+    "answer_round_trip": {
+      "count": 2500,
+      "p50_ms": 7.0,
+      "p95_ms": 11.5,
+      "p99_ms": 19.5,
+      "max_ms": 69.3,
+      "mean_ms": 7.7
+    },
+    "results_fan_out": {
+      "count": 2500,
+      "p50_ms": 18.8,
+      "p95_ms": 57.5,
+      "p99_ms": 75.6,
+      "max_ms": 89.6,
+      "mean_ms": 22.8
+    }
+  },
+  "problems": [],
+  "problem_count": 0,
+  "passed": true,
+  "rooms": [
+    {
+      "room": "RHURJB",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8030",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 3.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 16.6,
+      "join_wall_s": 0.18,
+      "total_wall_s": 18.79,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 33.5,
+          "p95_ms": 118.0,
+          "p99_ms": 118.6,
+          "max_ms": 118.6,
+          "mean_ms": 54.5
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 19.7,
+          "p95_ms": 24.7,
+          "p99_ms": 25.2,
+          "max_ms": 25.2,
+          "mean_ms": 19.4
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 7.0,
+          "p95_ms": 12.2,
+          "p99_ms": 25.1,
+          "max_ms": 32.9,
+          "mean_ms": 7.8
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 18.8,
+          "p95_ms": 31.0,
+          "p99_ms": 35.2,
+          "max_ms": 42.4,
+          "mean_ms": 19.8
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "FKF9TX",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8030",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 3.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 16.6,
+      "join_wall_s": 0.44,
+      "total_wall_s": 18.2,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 21.9,
+          "p95_ms": 35.7,
+          "p99_ms": 38.5,
+          "max_ms": 38.5,
+          "mean_ms": 21.6
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 28.8,
+          "p95_ms": 38.7,
+          "p99_ms": 38.8,
+          "max_ms": 38.8,
+          "mean_ms": 28.3
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 7.2,
+          "p95_ms": 12.4,
+          "p99_ms": 20.7,
+          "max_ms": 38.9,
+          "mean_ms": 7.9
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 17.1,
+          "p95_ms": 62.5,
+          "p99_ms": 77.8,
+          "max_ms": 89.3,
+          "mean_ms": 23.8
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "89W6C4",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8030",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 3.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 16.8,
+      "join_wall_s": 0.2,
+      "total_wall_s": 17.01,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 18.8,
+          "p95_ms": 24.7,
+          "p99_ms": 26.0,
+          "max_ms": 26.0,
+          "mean_ms": 19.2
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 20.7,
+          "p95_ms": 29.0,
+          "p99_ms": 29.2,
+          "max_ms": 29.2,
+          "mean_ms": 20.3
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 6.7,
+          "p95_ms": 11.3,
+          "p99_ms": 21.5,
+          "max_ms": 51.3,
+          "mean_ms": 7.5
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 18.9,
+          "p95_ms": 60.4,
+          "p99_ms": 64.4,
+          "max_ms": 65.7,
+          "mean_ms": 24.1
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "KTYCS4",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8030",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 3.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 16.5,
+      "join_wall_s": 0.57,
+      "total_wall_s": 17.39,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 23.5,
+          "p95_ms": 86.5,
+          "p99_ms": 91.3,
+          "max_ms": 91.3,
+          "mean_ms": 27.9
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 25.9,
+          "p95_ms": 38.7,
+          "p99_ms": 39.3,
+          "max_ms": 39.4,
+          "mean_ms": 27.5
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 6.8,
+          "p95_ms": 11.0,
+          "p99_ms": 15.9,
+          "max_ms": 32.3,
+          "mean_ms": 7.5
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 23.3,
+          "p95_ms": 65.0,
+          "p99_ms": 73.9,
+          "max_ms": 76.8,
+          "mean_ms": 29.0
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "REJ677",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8030",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 3.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 16.9,
+      "join_wall_s": 0.62,
+      "total_wall_s": 16.63,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 19.6,
+          "p95_ms": 52.3,
+          "p99_ms": 56.1,
+          "max_ms": 56.1,
+          "mean_ms": 24.5
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 29.0,
+          "p95_ms": 31.9,
+          "p99_ms": 35.3,
+          "max_ms": 36.6,
+          "mean_ms": 28.0
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 7.2,
+          "p95_ms": 11.8,
+          "p99_ms": 22.1,
+          "max_ms": 24.6,
+          "mean_ms": 7.7
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 23.4,
+          "p95_ms": 70.0,
+          "p99_ms": 86.5,
+          "max_ms": 89.4,
+          "mean_ms": 26.9
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "STSS8H",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8030",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 3.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 16.9,
+      "join_wall_s": 0.32,
+      "total_wall_s": 16.34,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 18.9,
+          "p95_ms": 30.7,
+          "p99_ms": 32.5,
+          "max_ms": 32.5,
+          "mean_ms": 20.4
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 24.1,
+          "p95_ms": 38.6,
+          "p99_ms": 38.8,
+          "max_ms": 38.8,
+          "mean_ms": 22.9
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 7.0,
+          "p95_ms": 10.2,
+          "p99_ms": 14.4,
+          "max_ms": 32.2,
+          "mean_ms": 7.4
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 21.1,
+          "p95_ms": 73.9,
+          "p99_ms": 76.6,
+          "max_ms": 89.6,
+          "mean_ms": 29.2
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "MP7YGJ",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8030",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 3.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 16.9,
+      "join_wall_s": 0.39,
+      "total_wall_s": 16.3,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 19.4,
+          "p95_ms": 24.8,
+          "p99_ms": 26.4,
+          "max_ms": 26.4,
+          "mean_ms": 18.4
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 22.5,
+          "p95_ms": 36.5,
+          "p99_ms": 36.6,
+          "max_ms": 36.6,
+          "mean_ms": 24.3
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 7.1,
+          "p95_ms": 11.9,
+          "p99_ms": 34.7,
+          "max_ms": 42.3,
+          "mean_ms": 8.0
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 14.8,
+          "p95_ms": 42.1,
+          "p99_ms": 47.7,
+          "max_ms": 51.5,
+          "mean_ms": 18.3
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "JM7AFS",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8030",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 3.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 16.9,
+      "join_wall_s": 0.27,
+      "total_wall_s": 16.07,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 20.3,
+          "p95_ms": 36.1,
+          "p99_ms": 38.9,
+          "max_ms": 38.9,
+          "mean_ms": 21.6
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 22.7,
+          "p95_ms": 37.0,
+          "p99_ms": 37.1,
+          "max_ms": 37.1,
+          "mean_ms": 23.1
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 7.0,
+          "p95_ms": 10.9,
+          "p99_ms": 19.5,
+          "max_ms": 69.3,
+          "mean_ms": 7.8
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 16.8,
+          "p95_ms": 22.2,
+          "p99_ms": 23.2,
+          "max_ms": 23.9,
+          "mean_ms": 16.0
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "JN4VCP",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8030",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 3.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 16.9,
+      "join_wall_s": 0.75,
+      "total_wall_s": 16.08,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 18.1,
+          "p95_ms": 53.1,
+          "p99_ms": 68.0,
+          "max_ms": 68.0,
+          "mean_ms": 21.1
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 25.2,
+          "p95_ms": 30.9,
+          "p99_ms": 31.1,
+          "max_ms": 31.1,
+          "mean_ms": 25.1
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 7.2,
+          "p95_ms": 11.2,
+          "p99_ms": 12.5,
+          "max_ms": 14.7,
+          "mean_ms": 7.5
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 15.8,
+          "p95_ms": 31.1,
+          "p99_ms": 32.7,
+          "max_ms": 33.0,
+          "mean_ms": 17.7
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    },
+    {
+      "room": "V5XJZX",
+      "integrity": {
+        "missing_acks": 0,
+        "duplicate_acks": 0,
+        "cross_room_events": 0,
+        "score_mismatches": 0
+      },
+      "base_url": "http://127.0.0.1:8030",
+      "players": 50,
+      "extra_joins_over_limit": 0,
+      "joins_refused_room_full": 0,
+      "questions": 5,
+      "think_max_s": 3.0,
+      "answers_sent": 250,
+      "answers_acknowledged": 250,
+      "answers_per_second": 16.8,
+      "join_wall_s": 0.67,
+      "total_wall_s": 16.27,
+      "latency": {
+        "join": {
+          "count": 50,
+          "p50_ms": 19.1,
+          "p95_ms": 32.1,
+          "p99_ms": 32.4,
+          "max_ms": 32.4,
+          "mean_ms": 20.6
+        },
+        "question_fan_out": {
+          "count": 250,
+          "p50_ms": 20.6,
+          "p95_ms": 38.1,
+          "p99_ms": 39.1,
+          "max_ms": 39.1,
+          "mean_ms": 21.7
+        },
+        "answer_round_trip": {
+          "count": 250,
+          "p50_ms": 6.8,
+          "p95_ms": 10.7,
+          "p99_ms": 17.4,
+          "max_ms": 55.9,
+          "mean_ms": 7.6
+        },
+        "results_fan_out": {
+          "count": 250,
+          "p50_ms": 20.4,
+          "p95_ms": 46.1,
+          "p99_ms": 51.2,
+          "max_ms": 53.0,
+          "mean_ms": 22.9
+        }
+      },
+      "problems": [],
+      "problem_count": 0,
+      "passed": true
+    }
+  ],
+  "seed": 3,
+  "slowest_room": "FKF9TX",
+  "client_cpu_percent": 13.2,
+  "workers": 4,
+  "server_samples": [
+    [
+      "backend",
+      111.85,
+      "478.6MiB"
+    ],
+    [
+      "mysql",
+      12.29,
+      "488.1MiB"
+    ],
+    [
+      "redis",
+      3.12,
+      "21.47MiB"
+    ],
+    [
+      "backend",
+      111.85,
+      "478.6MiB"
+    ],
+    [
+      "mysql",
+      12.29,
+      "488.1MiB"
+    ],
+    [
+      "redis",
+      3.12,
+      "21.47MiB"
+    ],
+    [
+      "backend",
+      100.89,
+      "478.7MiB"
+    ],
+    [
+      "mysql",
+      3.33,
+      "488.1MiB"
+    ],
+    [
+      "redis",
+      0.13,
+      "21.46MiB"
+    ],
+    [
+      "backend",
+      100.89,
+      "478.7MiB"
+    ],
+    [
+      "mysql",
+      3.33,
+      "488.1MiB"
+    ],
+    [
+      "redis",
+      0.13,
+      "21.46MiB"
+    ],
+    [
+      "backend",
+      101.68,
+      "478.5MiB"
+    ],
+    [
+      "mysql",
+      4.8,
+      "488.2MiB"
+    ],
+    [
+      "redis",
+      0.13,
+      "21.46MiB"
+    ],
+    [
+      "backend",
+      101.68,
+      "478.5MiB"
+    ],
+    [
+      "mysql",
+      4.8,
+      "488.2MiB"
+    ],
+    [
+      "redis",
+      0.13,
+      "21.46MiB"
+    ],
+    [
+      "backend",
+      107.28,
+      "478.7MiB"
+    ],
+    [
+      "mysql",
+      3.53,
+      "487.9MiB"
+    ],
+    [
+      "redis",
+      0.13,
+      "21.46MiB"
+    ],
+    [
+      "backend",
+      107.28,
+      "478.7MiB"
+    ],
+    [
+      "mysql",
+      3.53,
+      "487.9MiB"
+    ],
+    [
+      "redis",
+      0.13,
+      "21.46MiB"
+    ],
+    [
+      "backend",
+      355.64,
+      "483.3MiB"
+    ],
+    [
+      "mysql",
+      9.2,
+      "487.7MiB"
+    ],
+    [
+      "redis",
+      0.41,
+      "21.46MiB"
+    ],
+    [
+      "backend",
+      355.64,
+      "483.3MiB"
+    ],
+    [
+      "mysql",
+      9.2,
+      "487.7MiB"
+    ],
+    [
+      "redis",
+      0.41,
+      "21.46MiB"
+    ],
+    [
+      "backend",
+      459.13,
+      "482.3MiB"
+    ],
+    [
+      "mysql",
+      9.21,
+      "487.9MiB"
+    ],
+    [
+      "redis",
+      1.5,
+      "21.28MiB"
+    ],
+    [
+      "backend",
+      459.13,
+      "482.3MiB"
+    ],
+    [
+      "mysql",
+      9.21,
+      "487.9MiB"
+    ],
+    [
+      "redis",
+      1.5,
+      "21.28MiB"
+    ],
+    [
+      "backend",
+      463.54,
+      "492MiB"
+    ],
+    [
+      "mysql",
+      9.12,
+      "488MiB"
+    ],
+    [
+      "redis",
+      0.21,
+      "21.28MiB"
+    ],
+    [
+      "backend",
+      463.54,
+      "492MiB"
+    ],
+    [
+      "mysql",
+      9.12,
+      "488MiB"
+    ],
+    [
+      "redis",
+      0.21,
+      "21.28MiB"
+    ],
+    [
+      "backend",
+      458.87,
+      "491.3MiB"
+    ],
+    [
+      "mysql",
+      14.49,
+      "487.9MiB"
+    ],
+    [
+      "redis",
+      0.24,
+      "21.27MiB"
+    ],
+    [
+      "backend",
+      458.87,
+      "491.3MiB"
+    ],
+    [
+      "mysql",
+      14.49,
+      "487.9MiB"
+    ],
+    [
+      "redis",
+      0.24,
+      "21.27MiB"
+    ],
+    [
+      "backend",
+      468.77,
+      "490.8MiB"
+    ],
+    [
+      "mysql",
+      11.24,
+      "487.9MiB"
+    ],
+    [
+      "redis",
+      0.21,
+      "21.27MiB"
+    ],
+    [
+      "backend",
+      468.77,
+      "490.8MiB"
+    ],
+    [
+      "mysql",
+      11.24,
+      "487.9MiB"
+    ],
+    [
+      "redis",
+      0.21,
+      "21.27MiB"
+    ],
+    [
+      "backend",
+      449.9,
+      "479.9MiB"
+    ],
+    [
+      "mysql",
+      9.61,
+      "488.8MiB"
+    ],
+    [
+      "redis",
+      0.25,
+      "21.01MiB"
+    ],
+    [
+      "backend",
+      449.9,
+      "479.9MiB"
+    ],
+    [
+      "mysql",
+      9.61,
+      "488.8MiB"
+    ],
+    [
+      "redis",
+      0.25,
+      "21.01MiB"
+    ],
+    [
+      "backend",
+      458.1,
+      "479.9MiB"
+    ],
+    [
+      "mysql",
+      11.86,
+      "488.9MiB"
+    ],
+    [
+      "redis",
+      1.61,
+      "21.02MiB"
+    ],
+    [
+      "backend",
+      458.1,
+      "479.9MiB"
+    ],
+    [
+      "mysql",
+      11.86,
+      "488.9MiB"
+    ],
+    [
+      "redis",
+      1.61,
+      "21.02MiB"
+    ],
+    [
+      "backend",
+      463.01,
+      "479.6MiB"
+    ],
+    [
+      "mysql",
+      12.19,
+      "489MiB"
+    ],
+    [
+      "redis",
+      0.29,
+      "21.02MiB"
+    ],
+    [
+      "backend",
+      463.01,
+      "479.6MiB"
+    ],
+    [
+      "mysql",
+      12.19,
+      "489MiB"
+    ],
+    [
+      "redis",
+      0.29,
+      "21.02MiB"
+    ],
+    [
+      "backend",
+      338.64,
+      "478.6MiB"
+    ],
+    [
+      "mysql",
+      53.49,
+      "489.2MiB"
+    ],
+    [
+      "redis",
+      17.23,
+      "21.03MiB"
+    ],
+    [
+      "backend",
+      338.64,
+      "478.6MiB"
+    ],
+    [
+      "mysql",
+      53.49,
+      "489.2MiB"
+    ],
+    [
+      "redis",
+      17.23,
+      "21.03MiB"
+    ],
+    [
+      "backend",
+      68.66,
+      "478.7MiB"
+    ],
+    [
+      "mysql",
+      16.37,
+      "489MiB"
+    ],
+    [
+      "redis",
+      4.21,
+      "20.84MiB"
+    ],
+    [
+      "backend",
+      68.66,
+      "478.7MiB"
+    ],
+    [
+      "mysql",
+      16.37,
+      "489MiB"
+    ],
+    [
+      "redis",
+      4.21,
+      "20.84MiB"
+    ],
+    [
+      "backend",
+      70.15,
+      "478.8MiB"
+    ],
+    [
+      "mysql",
+      16.63,
+      "488.9MiB"
+    ],
+    [
+      "redis",
+      4.12,
+      "20.84MiB"
+    ],
+    [
+      "backend",
+      70.15,
+      "478.8MiB"
+    ],
+    [
+      "mysql",
+      16.63,
+      "488.9MiB"
+    ],
+    [
+      "redis",
+      4.12,
+      "20.84MiB"
+    ],
+    [
+      "backend",
+      90.41,
+      "478.9MiB"
+    ],
+    [
+      "mysql",
+      17.58,
+      "489MiB"
+    ],
+    [
+      "redis",
+      5.89,
+      "20.85MiB"
+    ],
+    [
+      "backend",
+      90.41,
+      "478.9MiB"
+    ],
+    [
+      "mysql",
+      17.58,
+      "489MiB"
+    ],
+    [
+      "redis",
+      5.89,
+      "20.85MiB"
+    ],
+    [
+      "backend",
+      70.31,
+      "479.2MiB"
+    ],
+    [
+      "mysql",
+      16.48,
+      "489.2MiB"
+    ],
+    [
+      "redis",
+      4.05,
+      "21.13MiB"
+    ],
+    [
+      "backend",
+      70.31,
+      "479.2MiB"
+    ],
+    [
+      "mysql",
+      16.48,
+      "489.2MiB"
+    ],
+    [
+      "redis",
+      4.05,
+      "21.13MiB"
+    ],
+    [
+      "backend",
+      67.2,
+      "478.8MiB"
+    ],
+    [
+      "mysql",
+      17.16,
+      "488.9MiB"
+    ],
+    [
+      "redis",
+      4.05,
+      "21.12MiB"
+    ],
+    [
+      "backend",
+      67.2,
+      "478.8MiB"
+    ],
+    [
+      "mysql",
+      17.16,
+      "488.9MiB"
+    ],
+    [
+      "redis",
+      4.05,
+      "21.12MiB"
+    ],
+    [
+      "backend",
+      83.58,
+      "479MiB"
+    ],
+    [
+      "mysql",
+      16.19,
+      "488.5MiB"
+    ],
+    [
+      "redis",
+      4.7,
+      "21.12MiB"
+    ],
+    [
+      "backend",
+      83.58,
+      "479MiB"
+    ],
+    [
+      "mysql",
+      16.19,
+      "488.5MiB"
+    ],
+    [
+      "redis",
+      4.7,
+      "21.12MiB"
+    ],
+    [
+      "backend",
+      75.44,
+      "479.1MiB"
+    ],
+    [
+      "mysql",
+      17.22,
+      "489.2MiB"
+    ],
+    [
+      "redis",
+      4.12,
+      "19.44MiB"
+    ],
+    [
+      "backend",
+      75.44,
+      "479.1MiB"
+    ],
+    [
+      "mysql",
+      17.22,
+      "489.2MiB"
+    ],
+    [
+      "redis",
+      4.12,
+      "19.44MiB"
+    ],
+    [
+      "backend",
+      63.19,
+      "479.2MiB"
+    ],
+    [
+      "mysql",
+      15.24,
+      "489.2MiB"
+    ],
+    [
+      "redis",
+      4.61,
+      "19.5MiB"
+    ],
+    [
+      "backend",
+      63.19,
+      "479.2MiB"
+    ],
+    [
+      "mysql",
+      15.24,
+      "489.2MiB"
+    ],
+    [
+      "redis",
+      4.61,
+      "19.5MiB"
+    ],
+    [
+      "backend",
+      78.78,
+      "479MiB"
+    ],
+    [
+      "mysql",
+      16.74,
+      "489.2MiB"
+    ],
+    [
+      "redis",
+      4.38,
+      "19.49MiB"
+    ],
+    [
+      "backend",
+      78.78,
+      "479MiB"
+    ],
+    [
+      "mysql",
+      16.74,
+      "489.2MiB"
+    ],
+    [
+      "redis",
+      4.38,
+      "19.49MiB"
+    ],
+    [
+      "backend",
+      85.58,
+      "478.8MiB"
+    ],
+    [
+      "mysql",
+      19.24,
+      "489.3MiB"
+    ],
+    [
+      "redis",
+      4.92,
+      "19.49MiB"
+    ],
+    [
+      "backend",
+      85.58,
+      "478.8MiB"
+    ],
+    [
+      "mysql",
+      19.24,
+      "489.3MiB"
+    ],
+    [
+      "redis",
+      4.92,
+      "19.49MiB"
+    ],
+    [
+      "backend",
+      61.8,
+      "479.2MiB"
+    ],
+    [
+      "mysql",
+      15.29,
+      "489.5MiB"
+    ],
+    [
+      "redis",
+      3.56,
+      "19.29MiB"
+    ],
+    [
+      "backend",
+      61.8,
+      "479.2MiB"
+    ],
+    [
+      "mysql",
+      15.29,
+      "489.5MiB"
+    ],
+    [
+      "redis",
+      3.56,
+      "19.29MiB"
+    ],
+    [
+      "backend",
+      84.88,
+      "478.7MiB"
+    ],
+    [
+      "mysql",
+      18.55,
+      "489.5MiB"
+    ],
+    [
+      "redis",
+      4.66,
+      "19.79MiB"
+    ],
+    [
+      "backend",
+      84.88,
+      "478.7MiB"
+    ],
+    [
+      "mysql",
+      18.55,
+      "489.5MiB"
+    ],
+    [
+      "redis",
+      4.66,
+      "19.79MiB"
+    ],
+    [
+      "backend",
+      91.75,
+      "478.7MiB"
+    ],
+    [
+      "mysql",
+      19.39,
+      "489.9MiB"
+    ],
+    [
+      "redis",
+      6.28,
+      "19.44MiB"
+    ],
+    [
+      "backend",
+      91.75,
+      "478.7MiB"
+    ],
+    [
+      "mysql",
+      19.39,
+      "489.9MiB"
+    ],
+    [
+      "redis",
+      6.28,
+      "19.44MiB"
+    ],
+    [
+      "backend",
+      73.41,
+      "478.8MiB"
+    ],
+    [
+      "mysql",
+      17.19,
+      "489.7MiB"
+    ],
+    [
+      "redis",
+      4.33,
+      "19.44MiB"
+    ],
+    [
+      "backend",
+      73.41,
+      "478.8MiB"
+    ],
+    [
+      "mysql",
+      17.19,
+      "489.7MiB"
+    ],
+    [
+      "redis",
+      4.33,
+      "19.44MiB"
+    ],
+    [
+      "backend",
+      85.71,
+      "479MiB"
+    ],
+    [
+      "mysql",
+      20.64,
+      "489.6MiB"
+    ],
+    [
+      "redis",
+      11.88,
+      "20.09MiB"
+    ]
+  ],
+  "base_commit": "f25630ac9e9c414b9663be7960d39656612674d8",
+  "machine": "arm64",
+  "python": "3.13.3"
+}
