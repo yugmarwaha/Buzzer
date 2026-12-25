@@ -1,7 +1,7 @@
 """
 Unit tests for scoring and ranking rules: multi_select counts each option once (and the
 gateway refuses repeated indices), isCorrect agrees with the answer reveal, tied totals
-share a rank, the fill-in distribution key, the player-JSON lock, and the Redis undo of
+share a rank, the fill-in distribution key, atomic player updates, and the Redis undo of
 an answer whose commit failed. No DB, Redis or server.
 
 Run with:
@@ -162,7 +162,7 @@ async def test_score_and_connected_writes_do_not_overwrite_each_other():
     redis = HashRedis()
     await state.add_player(redis, SESSION, "u1", "Tester", is_guest=True)
     await asyncio.gather(
-        state.update_player_score(redis, SESSION, "u1", 100),
+        state.apply_scores(redis, SESSION, QID, {"u1": (100, [])}),
         state.set_player_connected(redis, SESSION, "u1", False),
     )
     player = await state.get_player(redis, SESSION, "u1")
@@ -174,23 +174,28 @@ async def test_score_and_connected_writes_do_not_overwrite_each_other():
 # ---------------------------------------------------------------------------
 
 
-class HdelRedis(HashRedis):
-    async def hdel(self, key, *fields):
-        h = self.hashes.get(key, {})
-        for f in fields:
-            h.pop(f, None)
+async def test_failed_commit_undoes_whole_batch():
+    redis = HashRedis()
+    users = ["u1", "u2"]
+    for uid in users:
+        await state.add_player(redis, SESSION, uid, "Tester", is_guest=True)
+    answers = [
+        game_service.score_submission(MULTI, uid, {"selectedIndices": [0, 1]}, None)
+        for uid in users
+    ]
 
+    class FailingDb(AnswerDb):
+        async def commit(self):
+            assert await state.get_answer_dist(redis, SESSION, QID) == {"0": 2, "1": 2}
+            raise RuntimeError("lost connection")
 
-async def test_revert_answer_undoes_redis_updates():
-    redis = HdelRedis()
-    await state.add_player(redis, SESSION, "u1", "Tester", is_guest=True)
-    answer = {"selectedIndices": [0, 1]}
-    result = await game_service.record_answer(
-        AnswerDb([]), redis, SESSION, "u1", MULTI, answer, None
-    )
-    assert (await state.get_player(redis, SESSION, "u1"))["score"] == 100
+    async def open_window():
+        return True
 
-    await game_service.revert_answer(redis, SESSION, "u1", MULTI, answer, result)
-
-    assert (await state.get_player(redis, SESSION, "u1"))["score"] == 0
+    with pytest.raises(RuntimeError, match="lost connection"):
+        await game_service.record_answers(
+            FailingDb([]), redis, SESSION, QID, answers, open_window
+        )
+    for uid in users:
+        assert (await state.get_player(redis, SESSION, uid))["score"] == 0
     assert await state.get_answer_dist(redis, SESSION, QID) == {}

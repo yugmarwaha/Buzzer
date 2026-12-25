@@ -201,11 +201,30 @@ async def test_concurrent_advance_claims_have_one_winner(clients):
     assert sum(wins) == 1
 
 
+async def test_batch_score_undo_preserves_presence_and_other_scores(clients):
+    redis = clients[0]
+    for uid in ("a", "b"):
+        await state.add_player(redis, SESSION, uid, uid, True)
+    changes = {"a": (2.5, ["1", "2"]), "b": (1.25, ["2"])}
+    totals, _ = await asyncio.gather(
+        state.apply_scores(redis, SESSION, 7, changes),
+        state.set_player_connected(clients[1], SESSION, "a", False),
+    )
+    assert totals == {"a": 2.5, "b": 1.25}
+    assert await state.get_answer_dist(redis, SESSION, 7) == {"1": 1, "2": 2}
+    await state.apply_scores(redis, SESSION, 7, {"b": (5, ["1"])})
+    await state.apply_scores(redis, SESSION, 7, changes, undo=True)
+    a = await state.get_player(redis, SESSION, "a")
+    assert a["score"] == 0 and not a["is_connected"]
+    assert (await state.get_player(redis, SESSION, "b"))["score"] == 5
+    assert await state.get_answer_dist(redis, SESSION, 7) == {"1": 1}
+
+
 async def test_concurrent_score_updates_all_count(clients):
     await state.add_player(clients[0], SESSION, "u1", "A", True)
     await asyncio.gather(
         *(
-            state.update_player_score(c, SESSION, "u1", 10)
+            state.apply_scores(c, SESSION, 7, {"u1": (10, [])})
             for c in _spread(clients, WRITERS)
         )
     )

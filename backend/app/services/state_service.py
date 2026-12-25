@@ -13,7 +13,6 @@ Key namespaces:
   session:{id}:dist:{qid}        → Hash of answer_key → count (e.g. "0"→5, "true"→8)
   advance:{id}:{phase}:{index}   → host_advance claim (SET NX), TTL: 5 s
   lock:room:{code}               → room-state RMW lock (SET NX PX, owner token), TTL: 3 s
-  lock:player:{id}:{user_id}     → player-JSON RMW lock (same scheme), TTL: 1 s
 
 The session:{id}:* keys carry SESSION_KEY_TTL, reset on every write. It is a backstop so
 keys orphaned by an ended room (see end_room) can't live forever; it is longer than any
@@ -133,10 +132,6 @@ return 0
 def _room_lock_key(code: str) -> str:
     # Not under room:* so the room-count and health scans never see it.
     return f"lock:room:{code}"
-
-
-def _player_lock_key(session_id: str, user_id: str) -> str:
-    return f"lock:player:{session_id}:{user_id}"
 
 
 @asynccontextmanager
@@ -332,56 +327,81 @@ async def add_player(
     return True
 
 
-# The player JSON holds both the score (answers) and is_connected (join/disconnect).
-# Both writers read-modify-write it under this short per-player lock, so one can't
-# write back an old copy of the other's field (e.g. a disconnect restoring an old score).
-PLAYER_LOCK_TTL_MS = 1000
-
-
-async def _update_player(
-    redis: Redis, session_id: str, user_id: str, mutate: Callable[[dict], None]
-) -> dict | None:
-    """Locked read → sync mutate → write of one player's JSON. A missing key is not
-    recreated (returns None). On a lock timeout it proceeds unlocked, like
-    room_state_lock."""
-    key = _player_key(session_id, user_id)
-    async with _short_lock(
-        redis,
-        _player_lock_key(session_id, user_id),
-        PLAYER_LOCK_TTL_MS,
-        None,
-        "player_state_lock_timeout",
-        session_id=session_id,
-        user_id=user_id,
-    ):
-        raw = await redis.get(key)
-        if not raw:
-            return None
-        data = json.loads(raw)
-        mutate(data)
-        await redis.set(key, json.dumps(data), ex=SESSION_KEY_TTL)
-        return data
-
-
-async def update_player_score(
-    redis: Redis, session_id: str, user_id: str, delta: int
-) -> int:
-    """Add delta to a player's score and return the new total."""
-    data = await _update_player(
-        redis,
-        session_id,
-        user_id,
-        lambda d: d.update(score=d.get("score", 0) + delta),
-    )
-    return data["score"] if data else 0
+# Both presence and scoring change the same JSON. Keep each read/modify/write
+# inside Redis, including when a reconnect races a batch of answers.
+_SET_CONNECTED = """
+local raw = redis.call('GET', KEYS[1])
+if not raw then return 0 end
+local player = cjson.decode(raw)
+player.is_connected = ARGV[1] == '1'
+redis.call('SET', KEYS[1], cjson.encode(player), 'EX', ARGV[2])
+return 1
+"""
 
 
 async def set_player_connected(
     redis: Redis, session_id: str, user_id: str, connected: bool
 ) -> None:
-    await _update_player(
-        redis, session_id, user_id, lambda d: d.update(is_connected=connected)
+    await redis.eval(
+        _SET_CONNECTED,
+        1,
+        _player_key(session_id, user_id),
+        int(connected),
+        SESSION_KEY_TTL,
     )
+
+
+# One bounded call per batch. Decode first so malformed player data cannot
+# cause a partial update. Return totals in input order for the private acks.
+_APPLY_SCORES = """
+local changes = cjson.decode(ARGV[1])
+local direction = tonumber(ARGV[2])
+local players, totals = {}, {}
+for i, change in ipairs(changes) do
+    local raw = redis.call('GET', KEYS[i+1])
+    players[i] = raw and cjson.decode(raw)
+end
+for i, change in ipairs(changes) do
+    local player = players[i]
+    local delta = direction * change[1]
+    totals[i] = tostring(delta)
+    if player then
+        player.score = (player.score or 0) + delta
+        totals[i] = tostring(player.score)
+        redis.call('SET', KEYS[i+1], cjson.encode(player), 'EX', ARGV[3])
+    end
+    for _, field in ipairs(change[2]) do
+        if redis.call('HINCRBY', KEYS[1], field, direction) <= 0 then
+            redis.call('HDEL', KEYS[1], field)
+        end
+    end
+end
+redis.call('EXPIRE', KEYS[1], ARGV[3])
+return totals
+"""
+
+
+async def apply_scores(
+    redis: Redis,
+    session_id: str,
+    question_id: int,
+    changes: dict[str, tuple[float, list[str]]],
+    *,
+    undo: bool = False,
+) -> dict[str, float]:
+    keys = [
+        _dist_key(session_id, question_id),
+        *(_player_key(session_id, uid) for uid in changes),
+    ]
+    totals = await redis.eval(
+        _APPLY_SCORES,
+        len(keys),
+        *keys,
+        json.dumps(list(changes.values())),
+        -1 if undo else 1,
+        SESSION_KEY_TTL,
+    )
+    return dict(zip(changes, map(float, totals), strict=True))
 
 
 async def remove_player(redis: Redis, session_id: str, user_id: str) -> None:
@@ -487,30 +507,29 @@ async def get_current_question(redis: Redis, session_id: str) -> dict | None:
 # ---------------------------------------------------------------------------
 
 
-async def mark_answered(
-    redis: Redis, session_id: str, question_id: int, user_id: str
-) -> None:
-    await redis.sadd(_answered_key(session_id, question_id), user_id)
-    await redis.expire(_answered_key(session_id, question_id), SESSION_KEY_TTL)
+async def claim_answers(
+    redis: Redis, session_id: str, question_id: int, users: list[str]
+) -> list[bool]:
+    """SADD returns one winner per user, including duplicates in the same batch."""
+    key = _answered_key(session_id, question_id)
+    pipe = redis.pipeline()
+    for uid in users:
+        pipe.sadd(key, uid)
+    pipe.expire(key, SESSION_KEY_TTL)
+    results = await pipe.execute()
+    return [bool(value) for value in results[:-1]]
 
 
 async def claim_answer(
     redis: Redis, session_id: str, question_id: int, user_id: str
 ) -> bool:
-    """Atomically claim this player's one answer to a question (SADD on the answered
-    set). True only for the first caller: a concurrent second submit gets False. The
-    caller must release_answer if the answer is then not recorded."""
-    key = _answered_key(session_id, question_id)
-    added = await redis.sadd(key, user_id)
-    await redis.expire(key, SESSION_KEY_TTL)
-    return added == 1
+    return (await claim_answers(redis, session_id, question_id, [user_id]))[0]
 
 
-async def release_answer(
-    redis: Redis, session_id: str, question_id: int, user_id: str
+async def release_answers(
+    redis: Redis, session_id: str, question_id: int, users: list[str]
 ) -> None:
-    """Undo claim_answer when the answer was not recorded (rejected or failed)."""
-    await redis.srem(_answered_key(session_id, question_id), user_id)
+    await redis.srem(_answered_key(session_id, question_id), *users)
 
 
 async def has_answered(
@@ -521,24 +540,6 @@ async def has_answered(
 
 async def get_answered_count(redis: Redis, session_id: str, question_id: int) -> int:
     return await redis.scard(_answered_key(session_id, question_id))
-
-
-async def increment_answer_dist(
-    redis: Redis, session_id: str, question_id: int, answer_key: str
-) -> None:
-    """Increment the per-option counter for a question's answer distribution."""
-    await redis.hincrby(_dist_key(session_id, question_id), answer_key, 1)
-    await redis.expire(_dist_key(session_id, question_id), SESSION_KEY_TTL)
-
-
-async def decrement_answer_dist(
-    redis: Redis, session_id: str, question_id: int, answer_key: str
-) -> None:
-    """Undo increment_answer_dist (an answer whose commit failed). A counter that drops
-    to 0 is removed, so the results show no empty entry."""
-    key = _dist_key(session_id, question_id)
-    if await redis.hincrby(key, answer_key, -1) <= 0:
-        await redis.hdel(key, answer_key)
 
 
 async def get_answer_dist(

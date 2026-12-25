@@ -91,7 +91,13 @@ class FakeRedis:
         self.data[key] = (value, self._now() + ttl if ttl is not None else None)
         return True
 
-    async def eval(self, script, numkeys, key, token):
+    async def eval(self, script, numkeys, key, token, ttl=None):
+        if script == state._SET_CONNECTED:
+            if not (raw := self._live(key)):
+                return 0
+            player = json.loads(raw)
+            player["is_connected"] = bool(token)
+            return await self.set(key, json.dumps(player), ex=ttl)
         await asyncio.sleep(0)
         assert "GET" in script and "DEL" in script  # the compare-and-delete release
         if self._live(key) == token:

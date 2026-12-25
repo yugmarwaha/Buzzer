@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import time
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -1582,10 +1583,11 @@ async def _answer_window_open(
     redis, room_code: str, session_id: str, question_id: int
 ) -> bool:
     """True if question_id is still the open, unlocked question of the room. Re-checked
-    after the answer's DB flush (see game_service.record_answer)."""
+    after the answer's DB flush (see game_service.record_answers)."""
     room_state = await state.get_room_state(redis, room_code)
     if (
         not room_state
+        or room_state.get("session_id", session_id) != session_id
         or room_state.get("question_phase") != "QUESTION"
         or room_state.get("question_locked")
     ):
@@ -1594,227 +1596,197 @@ async def _answer_window_open(
     return bool(current_q and current_q["question_id"] == question_id)
 
 
+@dataclass
+class _Submission:
+    sid: str
+    user_id: str
+    data: dict
+    started: float
+
+
+# Each socket handler awaits its own batch. No cap on active rooms or batches.
+# Detach before the first I/O so new arrivals never mutate a batch in flight.
+_BatchKey = tuple[str, str, int]
+_pending: dict[_BatchKey, tuple[list[_Submission], asyncio.Task[None]]] = {}
+_BATCH_SIZE = 64
+_BATCH_WINDOW = 0.008
+
+
 @sio.on(E.SUBMIT_ANSWER)
 async def on_submit_answer(sid: str, data: dict) -> None:
-    """
-    data = {"question_id": int, "answer_data": dict, "answer_time_ms": int | None}
-    Scores the answer, persists to MySQL, updates Redis, and notifies client + host.
-    """
     ctx = _sid_ctx.get(sid)
     if not ctx or ctx["role"] != "PLAYER":
         return
-
-    user_id = ctx["user_id"]
-    room_code = ctx["room_code"]
-    session_id = ctx["session_id"]
-
-    started = time.perf_counter()
-    question_id = data.get("question_id")
-    answer_data = data.get("answer_data") or {}
-    answer_time_ms = data.get("answer_time_ms")
-
-    if not isinstance(question_id, int):
+    question_id = data.get("question_id") if isinstance(data, dict) else None
+    if type(question_id) is not int:
         await _emit_error(sid, "question_id must be an integer")
         return
+    key = (ctx["room_code"], ctx["session_id"], question_id)
+    if key not in _pending:
+        batch: list[_Submission] = []
+        _pending[key] = (batch, asyncio.create_task(_flush_answers(key, batch)))
+    batch, task = _pending[key]
+    batch.append(_Submission(sid, ctx["user_id"], data, time.perf_counter()))
+    if len(batch) >= _BATCH_SIZE:
+        del _pending[key]
+    # A disconnect must not cancel other players' in-flight transactions.
+    await asyncio.shield(task)
 
-    async with _db() as db:
-        redis = await get_redis()
 
-        room_state = await state.get_room_state(redis, room_code)
-        if not room_state or room_state.get("question_phase") != "QUESTION":
-            if settings.is_stress_test_mode:
-                logger.warning(
-                    "submit_answer_no_active_question",
-                    sid=sid,
-                    session_id=session_id,
-                    phase=room_state.get("question_phase") if room_state else None,
-                )
-            await _emit_error(sid, "No active question")
-            return
-
-        if room_state.get("question_locked"):
-            await _emit_error(sid, "Question is locked")
-            return
-
-        current_q_state = await state.get_current_question(redis, session_id)
-        if not current_q_state or current_q_state["question_id"] != question_id:
-            if settings.is_stress_test_mode:
-                logger.warning(
-                    "submit_answer_question_mismatch",
-                    sid=sid,
-                    session_id=session_id,
-                    expected=current_q_state["question_id"]
-                    if current_q_state
-                    else None,
-                    received=question_id,
-                )
-            await _emit_error(sid, "Question ID does not match the active question")
-            return
-
-        # Idempotent: acknowledge but don't double-score
-        if await state.has_answered(redis, session_id, question_id, user_id):
-            await sio.emit(
-                E.ANSWER_RECEIVED,
-                {"questionId": question_id, "alreadyAnswered": True},
-                to=sid,
-            )
-            return
-
-        session = await db.get(GameSession, session_id)
-        if not session or session.status != "IN_PROGRESS":
-            await _emit_error(sid, "Session is not in progress")
-            return
-
-        question = await db.get(Question, question_id)
-        if not question:
-            await _emit_error(sid, "Question not found")
-            return
-
-        if question.type == "multi_select":
-            indices = answer_data.get("selectedIndices")
-            if not isinstance(indices, list) or not all(
-                isinstance(i, int) for i in indices
-            ):
-                await _emit_error(
-                    sid,
-                    "multi_select answer must include selectedIndices as a list of integers",
-                )
-                return
-            num_opts = len(question.config.get("options", []))
-            if any(not (0 <= i < num_opts) for i in indices):
-                await _emit_error(
-                    sid, "selectedIndices contains an out-of-bounds index"
-                )
-                return
-            if len(set(indices)) != len(indices):
-                await _emit_error(sid, "selectedIndices contains a duplicate index")
-                return
-
-        # T7 types: reject a malformed answer before scoring; no score row is written.
-        if question.type in NEW_TYPES:
-            problem = game_service.validate_answer(question, answer_data)
-            if problem:
-                await _emit_error(sid, problem)
-                return
-
-        # Claim the one answer atomically (SADD). The has_answered check above is only a
-        # fast path: two concurrent submits from one player can both pass it, but only
-        # one wins this claim. The claim is released if the answer is not recorded.
-        if not await state.claim_answer(redis, session_id, question_id, user_id):
-            await sio.emit(
-                E.ANSWER_RECEIVED,
-                {"questionId": question_id, "alreadyAnswered": True},
-                to=sid,
-            )
-            return
-
-        async def still_open() -> bool:
-            return await _answer_window_open(redis, room_code, session_id, question_id)
-
-        result = None  # set once record_answer has updated the Redis score/dist
-        try:
-            result = await game_service.record_answer(
-                db,
-                redis,
-                session_id,
-                user_id,
-                question,
-                answer_data,
-                answer_time_ms,
-                still_open=still_open,
-            )
-            # Commit before any emit, so the results (wait_for_answer_writes) and the
-            # player see the same answers.
-            await db.commit()
-        except ConflictError as exc:
-            # The room was ended, or the question closed, while the answer was being
-            # written (rolled back).
-            await state.release_answer(redis, session_id, question_id, user_id)
-            await _emit_error(sid, exc.message)
-            return
-        except BaseException:
-            # The commit failed after record_answer counted the answer in Redis: undo
-            # that too, or a resubmit (the claim is released) would count twice.
-            if result is not None:
-                await game_service.revert_answer(
-                    redis, session_id, user_id, question, answer_data, result
-                )
-            await state.release_answer(redis, session_id, question_id, user_id)
-            raise
-
-        player_data = await state.get_player(redis, session_id, user_id)
-        total_score = (
-            player_data.get("score", 0) if player_data else result.points_awarded
+async def _flush_answers(key: _BatchKey, batch: list[_Submission]) -> None:
+    try:
+        await asyncio.sleep(_BATCH_WINDOW)
+    finally:
+        if key in _pending and _pending[key][0] is batch:
+            del _pending[key]
+    code, session_id, qid = key
+    redis = await get_redis()
+    try:
+        room, saved, duplicates, invalid = await _save_answers(
+            redis, code, session_id, qid, batch
         )
+    except ConflictError as exc:
+        await asyncio.gather(*(_emit_error(item.sid, exc.message) for item in batch))
+        return
+    except Exception:
+        logger.exception("answer_batch_failed", session_id=session_id, question_id=qid)
+        await asyncio.gather(
+            *(_emit_error(item.sid, "Could not record answer") for item in batch)
+        )
+        return
 
-        # Notify the answering player
+    # Submitters are connected to this worker. Host sockets may be remote.
+    async def acknowledge(item, answer, total):
         await sio.emit(
             E.ANSWER_RECEIVED,
             {
-                "questionId": question_id,
-                "isCorrect": result.is_correct,
-                "pointsAwarded": result.points_awarded,
-                "totalScore": total_score,
+                "questionId": qid,
+                "isCorrect": answer.result.is_correct,
+                "pointsAwarded": answer.result.points_awarded,
+                "totalScore": total,
             },
-            to=sid,
+            to=item.sid,
+            ignore_queue=True,
         )
+        metrics.answer(time.perf_counter() - item.started)
 
-        metrics.answer(time.perf_counter() - started)
-        # Notify host of updated answer count
-        answered_count = await state.get_answered_count(redis, session_id, question_id)
-        player_count = await state.get_player_count(redis, session_id)
-        await sio.emit(
-            E.ANSWER_STATUS,
-            {
-                "questionId": question_id,
-                "userId": user_id,
-                "answeredCount": answered_count,
-                "totalPlayers": player_count,
-            },
-            to=_host_room(room_code),
+    await asyncio.gather(
+        *(acknowledge(*row) for row in saved),
+        *(
+            sio.emit(
+                E.ANSWER_RECEIVED,
+                {"questionId": qid, "alreadyAnswered": True},
+                to=item.sid,
+                ignore_queue=True,
+            )
+            for item in duplicates
+        ),
+        *(_emit_error(item.sid, message) for item, message in invalid),
+    )
+    if not saved:
+        return
+    answered = await state.get_answered_count(redis, session_id, qid)
+    players = await state.get_player_count(redis, session_id)
+    counts = {"questionId": qid, "answeredCount": answered, "totalPlayers": players}
+    await asyncio.gather(
+        *(
+            sio.emit(
+                E.ANSWER_STATUS, {**counts, "userId": item.user_id}, to=_host_room(code)
+            )
+            for item, _, _ in saved
         )
+    )
+    if players and answered >= players:
 
-        # The deadline and simultaneous last answers compete for the same
-        # version. Only one of them can end this answer phase.
-        if await state.all_players_answered(redis, session_id, question_id):
-
-            def finish_early(rs):
-                timer = rs.get("timer")
-                if (
-                    not timer
-                    or timer["stage"] != "end"
-                    or timer["question_id"] != question_id
-                    or timer["session_id"] != session_id
-                ):
-                    return False
-                rs.pop("timer")
-                return True
-
-            if await state.update_room_state(
-                redis, room_code, finish_early, require_lock=True
+        def finish_early(rs):
+            timer = rs.get("timer")
+            if (
+                not timer
+                or timer != room.get("timer")
+                or timer["stage"] != "end"
+                or timer["question_id"] != qid
+                or timer["session_id"] != session_id
             ):
-                await sio.emit(
-                    E.ANSWER_PHASE_ENDED,
-                    {
-                        "questionId": question_id,
-                        "answeredCount": answered_count,
-                        "totalPlayers": player_count,
-                        "allAnswered": True,
-                    },
-                    to=_host_room(room_code),
-                )
+                return False
+            rs.pop("timer")
+            return True
 
-        await state.refresh_room_ttl(redis, room_code)
-        _ans_log: dict = {
-            "session_id": session_id,
-            "user_id": user_id,
-            "question_id": question_id,
-            "is_correct": result.is_correct,
-        }
-        if settings.is_stress_test_mode:
-            _ans_log["points_awarded"] = result.points_awarded
-            _ans_log["answer_time_ms"] = answer_time_ms
-        logger.info("answer_recorded", **_ans_log)
+        if await state.update_room_state(redis, code, finish_early, require_lock=True):
+            await sio.emit(
+                E.ANSWER_PHASE_ENDED,
+                {**counts, "allAnswered": True},
+                to=_host_room(code),
+            )
+    await state.refresh_room_ttl(redis, code)
+    logger.info(
+        "answers_recorded", session_id=session_id, question_id=qid, count=len(saved)
+    )
+
+
+async def _save_answers(redis, code, session_id, qid, batch):
+    room = await state.get_room_state(redis, code)
+    if (
+        not room
+        or room.get("question_phase") != "QUESTION"
+        or room.get("session_id", session_id) != session_id
+    ):
+        raise ConflictError("No active question")
+    if room.get("question_locked"):
+        raise ConflictError("Question is locked")
+    current = await state.get_current_question(redis, session_id)
+    if not current or current["question_id"] != qid:
+        raise ConflictError("Question ID does not match the active question")
+
+    invalid = []
+    valid = []
+    async with _db() as db:
+        question = await db.get(Question, qid)
+        if not question:
+            raise ConflictError("Question not found")
+        for item in batch:
+            try:
+                scored = game_service.score_submission(
+                    question,
+                    item.user_id,
+                    item.data.get("answer_data", {}),
+                    item.data.get("answer_time_ms"),
+                )
+            except ValueError as exc:
+                invalid.append((item, str(exc)))
+            else:
+                valid.append((item, scored))
+        if not valid:
+            return room, [], [], invalid
+
+        claims = await state.claim_answers(
+            redis, session_id, qid, [item.user_id for item, _ in valid]
+        )
+        winners = [pair for pair, won in zip(valid, claims, strict=True) if won]
+        duplicates = [
+            item for (item, _), won in zip(valid, claims, strict=True) if not won
+        ]
+        if not winners:
+            return room, [], duplicates, invalid
+        try:
+            totals = await game_service.record_answers(
+                db,
+                redis,
+                session_id,
+                qid,
+                [answer for _, answer in winners],
+                lambda: _answer_window_open(redis, code, session_id, qid),
+            )
+        except BaseException:
+            await state.release_answers(
+                redis, session_id, qid, [item.user_id for item, _ in winners]
+            )
+            raise
+    return (
+        room,
+        [(item, answer, totals[item.user_id]) for item, answer in winners],
+        duplicates,
+        invalid,
+    )
 
 
 # ---------------------------------------------------------------------------

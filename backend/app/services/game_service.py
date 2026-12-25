@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import secrets
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 import structlog
@@ -16,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from collections.abc import Awaitable, Callable
 
 from fastapi import HTTPException
-from sqlalchemy import delete, update
+from sqlalchemy import delete, insert, update
 from sqlalchemy.exc import IntegrityError
 
 from ..common.exceptions import ConflictError, ForbiddenError, NotFoundError
@@ -506,7 +508,7 @@ def closest_guess_result(value: float, answer_data: dict, points_value: float):
 
 def new_type_dist_key(question, answer_data: dict | None) -> str | None:
     """Answer-distribution key for a T7 answer, or None (no entry). `question` may be a
-    live Question or a snapshot. Used by record_answer and get_host_question_summary."""
+    live Question or a snapshot. Used by record_answers and get_host_question_summary."""
     if not answer_data or validate_answer(question, answer_data) is not None:
         return None
     if question.type == "pin_drop":
@@ -650,44 +652,79 @@ def _answer_dist_keys(question, answer_data: dict) -> list[str]:
     return []
 
 
-async def record_answer(
+@dataclass
+class ScoredAnswer:
+    user_id: str
+    data: dict
+    time_ms: int | None
+    result: ScoreResult
+    distribution: list[str]
+
+
+def score_submission(
+    question: Question, user_id: str, data: dict, time_ms: int | None
+) -> ScoredAnswer:
+    # Reject invalid values individually, before sharing a database transaction.
+    if not isinstance(data, dict):
+        raise ValueError("answer_data must be an object")
+    try:
+        json.dumps(data, allow_nan=False, ensure_ascii=False).encode()
+    except (ValueError, TypeError, RecursionError) as exc:
+        raise ValueError("Invalid answer data") from exc
+    if time_ms is not None and (
+        type(time_ms) is not int or not -(2**31) <= time_ms < 2**31
+    ):
+        raise ValueError("Invalid answer time")
+    if question.type == "multi_select":
+        indices = data.get("selectedIndices")
+        if not isinstance(indices, list) or not all(
+            isinstance(i, int) for i in indices
+        ):
+            raise ValueError(
+                "multi_select answer must include selectedIndices as a list of integers"
+            )
+        if any(not 0 <= i < len(question.config.get("options", [])) for i in indices):
+            raise ValueError("multi_select answer contains an out-of-bounds index")
+        if len(set(indices)) != len(indices):
+            raise ValueError("multi_select answer contains a duplicate index")
+    if question.type in NEW_TYPES:
+        problem = validate_answer(question, data)
+        if problem:
+            raise ValueError(problem)
+    try:
+        result = calculate_score(question, data)
+        distribution = _answer_dist_keys(question, data)
+    except (TypeError, AttributeError, IndexError) as exc:
+        raise ValueError("Invalid answer data") from exc
+    return ScoredAnswer(user_id, data, time_ms, result, distribution)
+
+
+async def record_answers(
     db: AsyncSession,
     redis: Redis,
     session_id: str,
-    user_id: str,
-    question: Question,
-    answer_data: dict,
-    answer_time_ms: int | None,
-    still_open: Callable[[], Awaitable[bool]] | None = None,
-) -> ScoreResult:
+    question_id: int,
+    answers: list[ScoredAnswer],
+    still_open: Callable[[], Awaitable[bool]],
+) -> dict[str, float]:
+    """Persist one room/question batch. Call only with unique, claimed users.
+    The session FK holds a shared lock until commit, so the host results
+    barrier sees every committed score and its Redis distribution together.
     """
-    Score an answer, write it to MySQL immediately, and update Redis score.
-    Returns the score result.
-
-    The caller has already claimed the answer (state.claim_answer) and commits right
-    after this returns. still_open, if given, is checked after the flush (the insert
-    then holds a shared lock on the session row until the commit, see
-    wait_for_answer_writes): if the question closed meanwhile (lock, results), the insert
-    is rolled back and ConflictError is raised, before any Redis score/dist update.
-    The Redis updates happen before the commit, so the results (read once
-    wait_for_answer_writes sees the commit) include them; if the caller's commit then
-    fails, it must call revert_answer to undo them.
-    """
-    result = calculate_score(question, answer_data)
-
-    # Persist to MySQL immediately (per-question persistence guarantee)
-    score_row = SessionScore(
-        session_id=session_id,
-        user_id=user_id,
-        question_id=question.id,
-        points_awarded=result.points_awarded,
-        answer_time_ms=answer_time_ms,
-        is_correct=result.is_correct,
-        answer_data=answer_data or None,
-    )
-    db.add(score_row)
+    rows = [
+        dict(
+            session_id=session_id,
+            user_id=a.user_id,
+            question_id=question_id,
+            points_awarded=a.result.points_awarded,
+            answer_time_ms=a.time_ms,
+            is_correct=a.result.is_correct,
+            answer_data=a.data or None,
+        )
+        for a in answers
+    ]
     try:
-        await db.flush()
+        await db.execute(insert(SessionScore.__table__), rows)
     except IntegrityError:
         # Usually end_room removed an empty room (no answers yet) while this insert
         # waited, so the session row is gone and the FK check fails. Any other integrity
@@ -700,7 +737,7 @@ async def record_answer(
             raise ConflictError("Session is not in progress")
         raise ConflictError("Could not record answer")
 
-    # The caller's status check read this transaction's snapshot. If end_room committed
+    # If end_room committed
     # while the insert waited on the session-row lock, the room is gone from Redis:
     # reject the answer instead of recreating per-session keys. A locking read sees the
     # latest committed status (the FK check already holds a shared lock on the row).
@@ -717,41 +754,25 @@ async def record_answer(
 
     # A late answer: it passed the caller's phase/lock check, but the question was locked
     # or moved to RESULTS while it was being written.
-    if still_open is not None and not await still_open():
+    if not await still_open():
         await db.rollback()
         raise ConflictError("Question is closed")
 
-    # Update Redis running score and answered set
-    await state.update_player_score(redis, session_id, user_id, result.points_awarded)
-    await state.mark_answered(redis, session_id, question.id, user_id)
-
-    # Increment per-option distribution counter for the results bar chart
-    for dist_key in _answer_dist_keys(question, answer_data):
-        await state.increment_answer_dist(redis, session_id, question.id, dist_key)
-
-    return result
-
-
-async def revert_answer(
-    redis: Redis,
-    session_id: str,
-    user_id: str,
-    question: Question,
-    answer_data: dict,
-    result: ScoreResult,
-) -> None:
-    """Undo record_answer's Redis score and distribution updates when the caller's
-    commit failed, so a resubmit (the claim is released) does not count twice."""
-    await state.update_player_score(redis, session_id, user_id, -result.points_awarded)
-    for dist_key in _answer_dist_keys(question, answer_data):
-        await state.decrement_answer_dist(redis, session_id, question.id, dist_key)
+    changes = {a.user_id: (a.result.points_awarded, a.distribution) for a in answers}
+    totals = await state.apply_scores(redis, session_id, question_id, changes)
+    try:
+        await db.commit()
+    except BaseException:
+        await state.apply_scores(redis, session_id, question_id, changes, undo=True)
+        raise
+    return totals
 
 
 async def wait_for_answer_writes(db: AsyncSession, session_id: str) -> None:
     """Wait until answer writes in flight for this session have committed or rolled back,
     then start a fresh snapshot. Call it after the room has left QUESTION and before
     reading scores for the results. An answer insert holds a shared lock on the session
-    row (FK check and record_answer's locking read) from its flush to its commit, so this
+    row (FK check and record_answers' locking read) from its flush to its commit, so this
     exclusive locking read waits for it. An answer that flushes after this sees the closed
     question in its still_open check and rolls back. The lock is released at once."""
     await db.commit()
@@ -907,7 +928,7 @@ async def get_host_question_summary(
         for s in scores:
             ans = s.answer_data
             if ans:
-                # Same keys as the live distribution (record_answer).
+                # Same keys as the live distribution (record_answers).
                 for k in _answer_dist_keys(q, ans):
                     dist[k] = dist.get(k, 0) + 1
             if s.is_correct:

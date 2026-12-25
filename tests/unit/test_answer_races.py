@@ -11,6 +11,7 @@ Run with:
 from __future__ import annotations
 
 import asyncio
+import json
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
@@ -34,11 +35,23 @@ class HashRedis(FakeRedis):
         super().__init__()
         self.hashes: dict[str, dict[str, int]] = {}
 
-    async def hincrby(self, key, field, amount):
-        await asyncio.sleep(0)
-        h = self.hashes.setdefault(key, {})
-        h[field] = h.get(field, 0) + amount
-        return h[field]
+    async def eval(self, script, numkeys, *args):
+        if script != state._APPLY_SCORES:
+            return await super().eval(script, numkeys, *args)
+        dist, *keys = args[:numkeys]
+        values, direction, _ = args[numkeys:]
+        totals = []
+        for key, (delta, fields) in zip(keys, json.loads(values)):
+            player = json.loads(self._live(key))
+            player["score"] += delta * direction
+            totals.append(player["score"])
+            self.data[key] = (json.dumps(player), None)
+            h = self.hashes.setdefault(dist, {})
+            for field in fields:
+                h[field] = h.get(field, 0) + direction
+                if not h[field]:
+                    del h[field]
+        return totals
 
     async def hgetall(self, key):
         return {k: str(v) for k, v in self.hashes.get(key, {}).items()}
@@ -81,7 +94,10 @@ class AnswerDb:
         if self.on_flush:
             await self.on_flush()
 
-    async def execute(self, stmt):
+    async def execute(self, stmt, params=None):
+        if params is not None:
+            self.pending.extend(params)
+            await self.flush()
         await asyncio.sleep(0)
         return SimpleNamespace(scalar_one_or_none=lambda: "IN_PROGRESS")
 
@@ -122,7 +138,7 @@ def wired(monkeypatch):
     async def fake_get_redis():
         return redis
 
-    async def fake_emit(event, payload, to=None):
+    async def fake_emit(event, payload, to=None, **kwargs):
         emits.append((event, payload, to))
 
     @asynccontextmanager
@@ -153,6 +169,66 @@ ANSWER = {"question_id": QID, "answer_data": {"selectedIndex": 1}}
 # ---------------------------------------------------------------------------
 # Double submit: two concurrent submits from one player score once
 # ---------------------------------------------------------------------------
+
+
+async def test_disconnect_during_batch_does_not_cancel_other_players(
+    wired, monkeypatch
+):
+    redis, emits, rows, hooks = wired
+    await _open_question(redis)
+    monkeypatch.setitem(gw._sid_ctx, "other", {**gw._sid_ctx["p-sid"], "user_id": "u2"})
+    for uid in ("u1", "u2"):
+        await state.add_player(redis, SESSION, uid, uid, is_guest=True)
+    flushing, resume = asyncio.Event(), asyncio.Event()
+
+    async def hold_insert():
+        flushing.set()
+        await resume.wait()
+
+    hooks["on_flush"] = hold_insert
+    first = asyncio.create_task(gw.on_submit_answer("p-sid", ANSWER))
+    second = asyncio.create_task(gw.on_submit_answer("other", ANSWER))
+    await asyncio.wait_for(flushing.wait(), 1)
+    first.cancel()
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        assert not emits
+    finally:
+        resume.set()
+    await asyncio.wait_for(second, 1)
+    assert len(rows) == 2
+    assert any(e == E.ANSWER_RECEIVED and sid == "other" for e, _, sid in emits)
+
+
+async def test_batch_isolates_invalid_and_duplicate_answers(wired, monkeypatch):
+    redis, emits, rows, hooks = wired
+    await _open_question(redis)
+    for uid in ("a", "b", "c"):
+        monkeypatch.setitem(gw._sid_ctx, uid, {**gw._sid_ctx["p-sid"], "user_id": uid})
+        await state.add_player(redis, SESSION, uid, uid, is_guest=True)
+
+    inserts = []
+
+    async def on_flush():
+        assert not emits
+        inserts.append(True)
+
+    hooks["on_flush"] = on_flush
+    await asyncio.gather(
+        gw.on_submit_answer("a", ANSWER),
+        gw.on_submit_answer("a", ANSWER),
+        gw.on_submit_answer("b", {**ANSWER, "answer_data": {"bad": float("nan")}}),
+        gw.on_submit_answer("c", ANSWER),
+    )
+    assert len(inserts) == 1
+    assert [row["user_id"] for row in rows] == ["a", "c"]
+    assert [sid for event, _, sid in emits if event == E.ERROR] == ["b"]
+    assert sum(bool(p.get("alreadyAnswered")) for _, p, _ in emits) == 1
+    assert await state.get_answer_dist(redis, SESSION, QID) == {"1": 2}
+    emits.clear()
+    await gw.on_submit_answer("b", ANSWER)
+    assert len(rows) == 3
 
 
 async def test_concurrent_double_submit_scores_once(wired):
