@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from .conftest import _compose_cmd, _REPO_ROOT
+from .conftest import _compose_cmd, _REPO_ROOT, hosted_stack
 
 
 def _run(args: list[str], stdin: str | None = None) -> subprocess.CompletedProcess:
@@ -107,7 +107,11 @@ class Scratch:
 
 
 @pytest.fixture()
-def scratch(docker_stack):
+def scratch(request):
+    # Hosted CI starts MySQL directly. Do not sweep the separate live game's
+    # database when the migration suite runs alongside it.
+    if not hosted_stack():
+        request.getfixturevalue("docker_stack")
     s = Scratch()
     r = s.alembic("upgrade", "003")
     assert r.returncode == 0, r.stderr

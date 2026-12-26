@@ -289,6 +289,13 @@ def game_setup(
     # Courses have no DELETE endpoint; the session-end sweep in `docker_stack` removes them.
 
 
+def hosted_stack() -> bool:
+    return (
+        os.getenv("RUNNER_ENVIRONMENT") == "github-hosted"
+        and os.getenv("BUZZER_TEST_COMPOSE") == "bash scripts/ci_exec.sh"
+    )
+
+
 def _compose_cmd() -> list[str]:
     return shlex.split(os.environ.get("BUZZER_TEST_COMPOSE", "docker compose"))
 
@@ -296,6 +303,15 @@ def _compose_cmd() -> list[str]:
 def cleanup_test_quiz(*game_ids: int) -> None:
     """Use one backend process per teardown, checking each quiz's course."""
     if not game_ids:
+        return
+    if hosted_stack():
+        # The runner shares the backend environment. A dedicated thread owns
+        # the event loop even when an async test calls cleanup directly.
+        from concurrent.futures import ThreadPoolExecutor
+        from scripts.cleanup_test_quiz import cleanup
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            assert pool.submit(asyncio.run, cleanup(list(game_ids), [])).result() == 0
         return
     args = [arg for gid in game_ids for arg in ("--game-id", str(gid))]
     result = run_backend_script("scripts.cleanup_test_quiz", *args)
