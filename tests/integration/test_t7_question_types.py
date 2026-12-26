@@ -17,7 +17,7 @@ import uuid
 import httpx
 import pytest
 
-from .conftest import cleanup_test_quiz, create_guest_tokens
+from .conftest import http, cleanup_test_quiz, create_guest_tokens
 from .engine.socket_client import TestSocketClient
 from .test_t4_host_admin import (
     EV,
@@ -88,7 +88,7 @@ def guess(correct=330, full=10, partial=50, grading="ACCURACY", points=10.0, uni
 
 def mk_quiz(t7, questions: list[dict]) -> tuple[int, list[int]]:
     base = t7["base"]
-    r = httpx.post(
+    r = http.post(
         f"{base}/api/host/courses/{t7['course']}/games",
         json={"title": f"T7 quiz {uuid.uuid4().hex[:6]}"},
         headers=H(t7["admin"]),
@@ -99,24 +99,24 @@ def mk_quiz(t7, questions: list[dict]) -> tuple[int, list[int]]:
     t7["created"].append(gid)
     qids = []
     for q in questions:
-        r = httpx.post(f"{base}/api/host/games/{gid}/questions", json=q, headers=H(t7["admin"]), timeout=T)
+        r = http.post(f"{base}/api/host/games/{gid}/questions", json=q, headers=H(t7["admin"]), timeout=T)
         assert r.status_code == 201, r.text
         qids.append(r.json()["id"])
     return gid, qids
 
 
 def create_q(t7, gid: int, body: dict) -> httpx.Response:
-    return httpx.post(f"{t7['base']}/api/host/games/{gid}/questions", json=body, headers=H(t7["admin"]), timeout=T)
+    return http.post(f"{t7['base']}/api/host/games/{gid}/questions", json=body, headers=H(t7["admin"]), timeout=T)
 
 
 def update_q(t7, gid: int, qid: int, body: dict) -> httpx.Response:
-    return httpx.put(
+    return http.put(
         f"{t7['base']}/api/host/games/{gid}/questions/{qid}", json=body, headers=H(t7["admin"]), timeout=T
     )
 
 
 def get_q(t7, gid: int, qid: int) -> dict:
-    r = httpx.get(f"{t7['base']}/api/host/games/{gid}/questions", headers=H(t7["admin"]), timeout=T)
+    r = http.get(f"{t7['base']}/api/host/games/{gid}/questions", headers=H(t7["admin"]), timeout=T)
     assert r.status_code == 200, r.text
     return next(q for q in r.json() if q["id"] == qid)
 
@@ -126,7 +126,7 @@ def scores_for(sid: str, qid: int) -> int:
 
 
 def open_room(t7, gid: int) -> tuple[str, str]:
-    r = httpx.post(f"{t7['base']}/api/game/rooms", json={"game_id": gid}, headers=H(t7["admin"]), timeout=T)
+    r = http.post(f"{t7['base']}/api/game/rooms", json={"game_id": gid}, headers=H(t7["admin"]), timeout=T)
     assert r.status_code == 201, r.text
     return r.json()["room_code"], r.json()["session_id"]
 
@@ -232,13 +232,13 @@ async def test_create_export_import_roundtrip(t7):
         guess(correct=-40, full=0, partial=0, unit=None),
     ]
     gid, _ = mk_quiz(t7, questions)
-    r = httpx.get(f"{t7['base']}/api/host/games/{gid}/export", headers=H(t7["admin"]), timeout=T)
+    r = http.get(f"{t7['base']}/api/host/games/{gid}/export", headers=H(t7["admin"]), timeout=T)
     assert r.status_code == 200, r.text
     bundle = r.json()
     assert bundle["version"] == 1
     assert [q["type"] for q in bundle["questions"]] == [q["type"] for q in questions]
 
-    r = httpx.post(
+    r = http.post(
         f"{t7['base']}/api/host/courses/{t7['course']}/games/import",
         files={"file": ("quiz.json", json.dumps(bundle).encode(), "application/json")},
         headers=H(t7["admin"]),
@@ -247,7 +247,7 @@ async def test_create_export_import_roundtrip(t7):
     assert r.status_code == 201, r.text
     new_gid = r.json()["game_id"]
     t7["created"].append(new_gid)
-    r = httpx.get(f"{t7['base']}/api/host/games/{new_gid}/questions", headers=H(t7["admin"]), timeout=T)
+    r = http.get(f"{t7['base']}/api/host/games/{new_gid}/questions", headers=H(t7["admin"]), timeout=T)
     imported = r.json()
     for want, got in zip(questions, imported):
         for key in ("type", "grading_type", "config", "answer_data", "points_value"):
@@ -350,7 +350,7 @@ async def test_pin_drop_live_game_and_results(t7):
     assert summary[1]["answerDistribution"] == res2["answerDistribution"]
 
     # Past Quizzes (signed-in player).
-    r = httpx.get(f"{t7['base']}/api/player/past-quizzes/{sid}", headers=H(t7["player"]), timeout=T)
+    r = http.get(f"{t7['base']}/api/player/past-quizzes/{sid}", headers=H(t7["player"]), timeout=T)
     assert r.status_code == 200, r.text
     detail = r.json()["questions"]
     assert detail[0]["playerAnswer"] == {"x": 3, "y": -2}
@@ -358,7 +358,7 @@ async def test_pin_drop_live_game_and_results(t7):
     assert detail[1]["answerReveal"] == {"type": "completeness"}
 
     # HTML report: type badge and the ACCURACY summary line.
-    r = httpx.get(f"{t7['base']}/api/host/sessions/{sid}/report", headers=H(t7["admin"]), timeout=T)
+    r = http.get(f"{t7['base']}/api/host/sessions/{sid}/report", headers=H(t7["admin"]), timeout=T)
     assert r.status_code == 200
     assert "Pin Drop" in r.text and "Target (3, -2) · 1 correct" in r.text
 
@@ -420,13 +420,13 @@ async def test_closest_guess_live_game_and_results(t7):
 
     # CSV keeps the fractional award; HTML report has the band summary.
     sid = out["sid"]
-    r = httpx.get(
+    r = http.get(
         f"{t7['base']}/api/host/sessions/{sid}/export", params={"format": "raw"}, headers=H(t7["admin"]), timeout=T
     )
     assert r.status_code == 200
     rows = list(csv.reader(io.StringIO(r.text)))
     assert any("7.5" in row for row in rows[1:]), rows
-    r = httpx.get(f"{t7['base']}/api/host/sessions/{sid}/report", headers=H(t7["admin"]), timeout=T)
+    r = http.get(f"{t7['base']}/api/host/sessions/{sid}/report", headers=H(t7["admin"]), timeout=T)
     assert "Closest Guess" in r.text
     assert "Correct 330 m · full 1 · partial 1 · miss 1" in r.text
 

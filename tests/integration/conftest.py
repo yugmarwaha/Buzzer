@@ -44,6 +44,19 @@ import pytest
 
 logger = logging.getLogger(__name__)
 
+
+# Reuse TCP connections between test requests, but never carry a login's
+# refresh cookie to another actor. Tests pass credentials per request.
+def _clear_cookies(response):
+    http.cookies.clear()
+
+
+http = httpx.Client(event_hooks={"response": [_clear_cookies]})
+
+
+def pytest_sessionfinish(session, exitstatus):
+    http.close()
+
 # ---------------------------------------------------------------------------
 # Repository root (two levels up from this file)
 # ---------------------------------------------------------------------------
@@ -131,7 +144,7 @@ def fast_mode(request) -> bool:
 
 def _is_healthy(url: str) -> bool:
     try:
-        r = httpx.get(f"{url}/api/health", timeout=3.0)
+        r = http.get(f"{url}/api/health", timeout=3.0)
         return r.status_code == 200
     except Exception:
         return False
@@ -231,7 +244,7 @@ def admin_token(docker_stack, base_url: str) -> str:
     username = env_vars.get("ADMIN_USERNAME") or os.environ.get("ADMIN_USERNAME", "admin")
     password = env_vars.get("ADMIN_PASSWORD") or os.environ.get("ADMIN_PASSWORD", "changeme123")
 
-    r = httpx.post(
+    r = http.post(
         f"{base_url}/api/auth/login",
         json={"username": username, "password": password},
         timeout=10.0,
@@ -291,7 +304,7 @@ def game_setup(
     headers = _admin_headers(admin_token)
 
     # --- Course ---
-    r = httpx.post(
+    r = http.post(
         f"{base_url}/api/admin/courses",
         json={"name": f"Test Course {tag}", "semester": "Test"},
         headers=headers,
@@ -301,7 +314,7 @@ def game_setup(
     course_id: int = r.json()["id"]
 
     # --- Game (belongs to the course from creation) ---
-    r = httpx.post(
+    r = http.post(
         f"{base_url}/api/admin/games",
         json={
             "course_id": course_id,
@@ -416,14 +429,14 @@ def t4_users(base_url: str, admin_token: str) -> dict[str, dict]:
     headers = _admin_headers(admin_token)
     existing = {
         u["username"]: u
-        for u in httpx.get(f"{base_url}/api/admin/users", headers=headers, timeout=10.0).json()
+        for u in http.get(f"{base_url}/api/admin/users", headers=headers, timeout=10.0).json()
     }
     users: dict[str, dict] = {}
     for name in T4_USERNAMES:
         password = secrets.token_urlsafe(18)
         if name in existing:
             uid = existing[name]["id"]
-            r = httpx.put(
+            r = http.put(
                 f"{base_url}/api/admin/users/{uid}",
                 json={"password": password},
                 headers=headers,
@@ -431,7 +444,7 @@ def t4_users(base_url: str, admin_token: str) -> dict[str, dict]:
             )
             assert r.status_code == 200, f"Reset {name} failed: {r.text}"
         else:
-            r = httpx.post(
+            r = http.post(
                 f"{base_url}/api/admin/users",
                 json={"username": name, "display_name": name, "password": password},
                 headers=headers,
@@ -439,7 +452,7 @@ def t4_users(base_url: str, admin_token: str) -> dict[str, dict]:
             )
             assert r.status_code == 201, f"Create {name} failed: {r.text}"
             uid = r.json()["id"]
-        r = httpx.post(
+        r = http.post(
             f"{base_url}/api/auth/login",
             json={"username": name, "password": password},
             timeout=10.0,
@@ -472,7 +485,7 @@ def create_questions(
             "points_value": q.points_value,
             "time_limit_seconds": 2 if fast_mode else q.time_limit_seconds,
         }
-        r = httpx.post(
+        r = http.post(
             f"{base_url}/api/admin/games/{game_id}/questions",
             json=body,
             headers=headers,
@@ -486,7 +499,7 @@ def create_questions(
 def create_room(base_url: str, admin_token: str, course_id: int, game_id: int) -> str:
     """Create a game room and return the 6-char room code. (course_id is optional for
     the API — it always comes from the quiz — but must match when sent.)"""
-    r = httpx.post(
+    r = http.post(
         f"{base_url}/api/game/rooms",
         json={"course_id": course_id, "game_id": game_id},
         headers=_admin_headers(admin_token),
@@ -504,7 +517,7 @@ def create_guest_tokens(
     tokens = []
     for i in range(n):
         uid = _uuid.uuid4().hex[:6]
-        r = httpx.post(
+        r = http.post(
             f"{base_url}/api/auth/guest",
             json={
                 "display_name": f"TestPlayer{i}_{uid}",

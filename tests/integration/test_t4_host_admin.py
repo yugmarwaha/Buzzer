@@ -23,7 +23,7 @@ import uuid
 import httpx
 import pytest
 
-from .conftest import _compose_cmd, _REPO_ROOT, cleanup_test_quiz, create_guest_tokens
+from .conftest import http, _compose_cmd, _REPO_ROOT, cleanup_test_quiz, create_guest_tokens
 from .engine.socket_client import TestSocketClient
 
 T = 10.0  # HTTP timeout
@@ -162,7 +162,7 @@ class GameRowLock:
 
 def visible_questions(base: str, token: str, gid: int) -> list[str]:
     """Prompts of a quiz's questions as a fresh request sees them."""
-    r = httpx.get(f"{base}/api/host/games/{gid}/questions", headers=H(token), timeout=T)
+    r = http.get(f"{base}/api/host/games/{gid}/questions", headers=H(token), timeout=T)
     return [q["prompt"] for q in r.json()]
 
 
@@ -197,7 +197,7 @@ MAX_GRACE_FOR_TEST = 10
 
 
 def _mk_course(base_url: str, admin_token: str) -> int:
-    r = httpx.post(
+    r = http.post(
         f"{base_url}/api/admin/courses",
         json={"name": f"Test Course {uuid.uuid4().hex[:8]}", "semester": "Test"},
         headers=H(admin_token),
@@ -208,7 +208,7 @@ def _mk_course(base_url: str, admin_token: str) -> int:
 
 
 def _grant(base_url, admin_token, user_id, course_id, role):
-    r = httpx.post(
+    r = http.post(
         f"{base_url}/api/admin/users/{user_id}/course-access",
         json={"course_id": course_id, "role": role},
         headers=H(admin_token),
@@ -261,7 +261,7 @@ def mc(prompt: str, points: float = 1.0) -> dict:
 
 def mk_quiz(t4, token: str, course_id: int, prompts=("Q1", "Q2")) -> tuple[int, list[int]]:
     base = t4["base"]
-    r = httpx.post(
+    r = http.post(
         f"{base}/api/host/courses/{course_id}/games",
         json={"title": f"T4 quiz {uuid.uuid4().hex[:6]}"},
         headers=H(token),
@@ -272,7 +272,7 @@ def mk_quiz(t4, token: str, course_id: int, prompts=("Q1", "Q2")) -> tuple[int, 
     t4["created"].append(gid)
     qids = []
     for p in prompts:
-        r = httpx.post(
+        r = http.post(
             f"{base}/api/host/games/{gid}/questions", json=mc(p), headers=H(token), timeout=T
         )
         assert r.status_code == 201, r.text
@@ -281,7 +281,7 @@ def mk_quiz(t4, token: str, course_id: int, prompts=("Q1", "Q2")) -> tuple[int, 
 
 
 def start_room(t4, token: str, gid: int) -> tuple[str, str]:
-    r = httpx.post(
+    r = http.post(
         f"{t4['base']}/api/game/rooms", json={"game_id": gid}, headers=H(token), timeout=T
     )
     assert r.status_code == 201, r.text
@@ -330,7 +330,7 @@ async def play_full(t4, host_token, player_token, gid, n_questions) -> str:
 
 
 def end(t4, token, sid) -> httpx.Response:
-    return httpx.post(f"{t4['base']}/api/host/sessions/{sid}/end", headers=H(token), timeout=T)
+    return http.post(f"{t4['base']}/api/host/sessions/{sid}/end", headers=H(token), timeout=T)
 
 
 # ---------------------------------------------------------------------------
@@ -343,33 +343,33 @@ def test_course_host_access(t4):
     gid, qids = mk_quiz(t4, t4["a"], c1)
 
     # Host A works in course 1 …
-    assert httpx.get(f"{base}/api/host/courses/{c1}/games", headers=H(t4["a"])).status_code == 200
-    r = httpx.put(f"{base}/api/host/games/{gid}", json={"title": "Renamed"}, headers=H(t4["a"]))
+    assert http.get(f"{base}/api/host/courses/{c1}/games", headers=H(t4["a"])).status_code == 200
+    r = http.put(f"{base}/api/host/games/{gid}", json={"title": "Renamed"}, headers=H(t4["a"]))
     assert r.status_code == 200 and r.json()["title"] == "Renamed"
-    assert httpx.post(
+    assert http.post(
         f"{base}/api/host/games/{gid}/questions/reorder",
         json={"order": list(reversed(qids))},
         headers=H(t4["a"]),
     ).status_code == 204
-    assert httpx.get(f"{base}/api/host/games/{gid}/export", headers=H(t4["a"])).status_code == 200
+    assert http.get(f"{base}/api/host/games/{gid}/export", headers=H(t4["a"])).status_code == 200
     # … and is refused in course 2.
-    assert httpx.get(f"{base}/api/host/courses/{c2}/games", headers=H(t4["a"])).status_code == 403
-    assert httpx.post(
+    assert http.get(f"{base}/api/host/courses/{c2}/games", headers=H(t4["a"])).status_code == 403
+    assert http.post(
         f"{base}/api/host/courses/{c2}/games", json={"title": "x"}, headers=H(t4["a"])
     ).status_code == 403
 
     # Host C (other course) can't touch course 1's quiz at all.
-    assert httpx.get(f"{base}/api/host/games/{gid}", headers=H(t4["c"])).status_code == 403
-    assert httpx.put(
+    assert http.get(f"{base}/api/host/games/{gid}", headers=H(t4["c"])).status_code == 403
+    assert http.put(
         f"{base}/api/host/games/{gid}", json={"title": "x"}, headers=H(t4["c"])
     ).status_code == 403
 
     # Players get 403 on /host/* (guests: test_guest_gets_403_on_host_routes).
     for token in (t4["player"],):
-        assert httpx.get(f"{base}/api/host/courses/{c1}/games", headers=H(token)).status_code == 403
-        assert httpx.get(f"{base}/api/host/games/{gid}", headers=H(token)).status_code == 403
-        assert httpx.get(f"{base}/api/host/courses/{c1}/roster", headers=H(token)).status_code == 403
-        assert httpx.get(f"{base}/api/host/courses/{c1}/sessions", headers=H(token)).status_code == 403
+        assert http.get(f"{base}/api/host/courses/{c1}/games", headers=H(token)).status_code == 403
+        assert http.get(f"{base}/api/host/games/{gid}", headers=H(token)).status_code == 403
+        assert http.get(f"{base}/api/host/courses/{c1}/roster", headers=H(token)).status_code == 403
+        assert http.get(f"{base}/api/host/courses/{c1}/sessions", headers=H(token)).status_code == 403
 
     # Admin passes everywhere.
     for path in (
@@ -382,14 +382,14 @@ def test_course_host_access(t4):
         f"/api/admin/games/{gid}",
         f"/api/admin/games/{gid}/questions",
     ):
-        assert httpx.get(f"{base}{path}", headers=H(t4["admin"])).status_code == 200, path
+        assert http.get(f"{base}{path}", headers=H(t4["admin"])).status_code == 200, path
 
     # Hosts get 403 on admin-only routes.
-    assert httpx.get(f"{base}/api/admin/users", headers=H(t4["a"])).status_code == 403
-    assert httpx.post(
+    assert http.get(f"{base}/api/admin/users", headers=H(t4["a"])).status_code == 403
+    assert http.post(
         f"{base}/api/admin/courses", json={"name": "x", "semester": "y"}, headers=H(t4["a"])
     ).status_code == 403
-    assert httpx.post(
+    assert http.post(
         f"{base}/api/admin/users/{t4['a_id']}/course-access",
         json={"course_id": c2, "role": "HOST"},
         headers=H(t4["a"]),
@@ -401,17 +401,17 @@ def test_guest_gets_403_on_host_routes(t4):
     gid, _ = mk_quiz(t4, t4["a"], t4["c1"])
     code, _sid = start_room(t4, t4["a"], gid)
     guest = create_guest_tokens(base, code, 1)[0]
-    assert httpx.get(f"{base}/api/host/courses/{t4['c1']}/games", headers=H(guest)).status_code == 403
-    assert httpx.get(f"{base}/api/host/games/{gid}", headers=H(guest)).status_code == 403
+    assert http.get(f"{base}/api/host/courses/{t4['c1']}/games", headers=H(guest)).status_code == 403
+    assert http.get(f"{base}/api/host/games/{gid}", headers=H(guest)).status_code == 403
 
 
 def test_old_game_grant_alone_gives_no_access(t4):
     gid, _ = mk_quiz(t4, t4["a"], t4["c1"])
     c_id = sql("SELECT id FROM users WHERE username='t4_host_c'")
     sql(f"INSERT IGNORE INTO user_game_access (user_id, game_id) VALUES ('{c_id}', {gid})")
-    r = httpx.get(f"{t4['base']}/api/host/games/{gid}", headers=H(t4["c"]))
+    r = http.get(f"{t4['base']}/api/host/games/{gid}", headers=H(t4["c"]))
     assert r.status_code == 403
-    r = httpx.post(f"{t4['base']}/api/game/rooms", json={"game_id": gid}, headers=H(t4["c"]))
+    r = http.post(f"{t4['base']}/api/game/rooms", json={"game_id": gid}, headers=H(t4["c"]))
     assert r.status_code == 403
 
 
@@ -421,52 +421,52 @@ def test_parent_ownership(t4):
     g2, q2 = mk_quiz(t4, t4["admin"], t4["c2"], prompts=("Other course question",))
 
     for prefix, token in (("/api/host", t4["a"]), ("/api/admin", t4["admin"])):
-        r = httpx.put(
+        r = http.put(
             f"{base}{prefix}/games/{g1}/questions/{q2[0]}",
             json={"prompt": "hijacked"},
             headers=H(token),
         )
         assert r.status_code == 404, (prefix, r.text)
-        r = httpx.delete(f"{base}{prefix}/games/{g1}/questions/{q2[0]}", headers=H(token))
+        r = http.delete(f"{base}{prefix}/games/{g1}/questions/{q2[0]}", headers=H(token))
         assert r.status_code == 404, (prefix, r.text)
-        r = httpx.post(
+        r = http.post(
             f"{base}{prefix}/games/{g1}/questions/reorder",
             json={"order": q1[:-1] + [q2[0]]},
             headers=H(token),
         )
         assert r.status_code == 409, (prefix, r.text)
     # The refused reorders left course 1's order as it was …
-    qs1 = httpx.get(f"{base}/api/host/games/{g1}/questions", headers=H(t4["admin"])).json()
+    qs1 = http.get(f"{base}/api/host/games/{g1}/questions", headers=H(t4["admin"])).json()
     assert [(q["id"], q["order_index"]) for q in qs1] == [(q, i) for i, q in enumerate(q1)]
     # … and the course 2 question is untouched.
-    qs = httpx.get(f"{base}/api/host/games/{g2}/questions", headers=H(t4["admin"])).json()
+    qs = http.get(f"{base}/api/host/games/{g2}/questions", headers=H(t4["admin"])).json()
     assert [q["prompt"] for q in qs] == ["Other course question"]
 
     # Roster entry of course 2 via course 1.
-    r = httpx.post(
+    r = http.post(
         f"{base}/api/admin/courses/{t4['c2']}/roster/import",
         json={"rows": [{"netid": f"t4r{uuid.uuid4().hex[:6]}", "full_name": "Rosa", "email": "r@example.com"}]},
         headers=H(t4["admin"]),
     )
     assert r.status_code == 200, r.text
-    entry = httpx.get(f"{base}/api/admin/courses/{t4['c2']}/roster", headers=H(t4["admin"])).json()[0]
+    entry = http.get(f"{base}/api/admin/courses/{t4['c2']}/roster", headers=H(t4["admin"])).json()[0]
     for prefix, token in (("/api/host", t4["a"]), ("/api/admin", t4["admin"])):
-        r = httpx.patch(
+        r = http.patch(
             f"{base}{prefix}/courses/{t4['c1']}/roster/{entry['id']}",
             json={"is_active": False},
             headers=H(token),
         )
         assert r.status_code == 404, (prefix, r.text)
-    after = httpx.get(f"{base}/api/admin/courses/{t4['c2']}/roster", headers=H(t4["admin"])).json()[0]
+    after = http.get(f"{base}/api/admin/courses/{t4['c2']}/roster", headers=H(t4["admin"])).json()[0]
     assert after["is_active"] is True
 
 
 async def test_retired_endpoints(t4):
     base, admin = t4["base"], t4["admin"]
     gid, _ = mk_quiz(t4, t4["a"], t4["c1"], prompts=("Q1",))
-    assert httpx.delete(f"{base}/api/admin/games/{gid}", headers=H(admin)).status_code == 405
+    assert http.delete(f"{base}/api/admin/games/{gid}", headers=H(admin)).status_code == 405
     uid = t4["a_id"]
-    assert httpx.post(
+    assert http.post(
         f"{base}/api/admin/users/{uid}/game-access", json={"game_id": gid}, headers=H(admin)
     ).status_code == 404
     # A real grant row (the old table is kept for the migration): the retired DELETE
@@ -474,20 +474,20 @@ async def test_retired_endpoints(t4):
     sql(f"INSERT IGNORE INTO user_game_access (user_id, game_id) VALUES ('{uid}', {gid})")
     grant = f"SELECT COUNT(*) FROM user_game_access WHERE user_id='{uid}' AND game_id={gid}"
     assert sql(grant) == "1"
-    r = httpx.delete(f"{base}/api/admin/users/{uid}/game-access/{gid}", headers=H(admin))
+    r = http.delete(f"{base}/api/admin/users/{uid}/game-access/{gid}", headers=H(admin))
     assert r.status_code == 404 and r.json()["detail"] == "Not Found", r.text
     assert sql(grant) == "1"
-    assert httpx.get(f"{base}/api/game/my-games", headers=H(admin)).status_code == 404
-    assert httpx.get(f"{base}/api/admin/sessions", headers=H(admin)).status_code == 404
+    assert http.get(f"{base}/api/game/my-games", headers=H(admin)).status_code == 404
+    assert http.get(f"{base}/api/admin/sessions", headers=H(admin)).status_code == 404
     # A real finished session: the host-side download works, the retired admin routes
     # are route-not-found (FastAPI's generic 404, not a "session not found").
     sid = await play_full(t4, t4["a"], t4["player"], gid, 1)
-    assert httpx.get(f"{base}/api/host/sessions/{sid}/export", headers=H(admin)).status_code == 200
+    assert http.get(f"{base}/api/host/sessions/{sid}/export", headers=H(admin)).status_code == 200
     for kind in ("export", "report"):
-        r = httpx.get(f"{base}/api/admin/sessions/{sid}/{kind}", headers=H(admin))
+        r = http.get(f"{base}/api/admin/sessions/{sid}/{kind}", headers=H(admin))
         assert r.status_code == 404 and r.json()["detail"] == "Not Found", (kind, r.text)
     # The admin user page shows a read-only course summary instead of game grants.
-    body = httpx.get(f"{base}/api/admin/users/{uid}", headers=H(admin)).json()
+    body = http.get(f"{base}/api/admin/users/{uid}", headers=H(admin)).json()
     assert "game_access" not in body
     assert any(c["course_id"] == t4["c1"] and c["role"] == "HOST" for c in body["course_summary"])
 
@@ -501,13 +501,13 @@ def test_room_course_comes_from_quiz(t4):
     base = t4["base"]
     gid, _ = mk_quiz(t4, t4["a"], t4["c1"])
     code, _sid = start_room(t4, t4["a"], gid)
-    assert httpx.get(f"{base}/api/game/rooms/{code}", headers=H(t4["a"])).json()["course_id"] == t4["c1"]
-    r = httpx.post(
+    assert http.get(f"{base}/api/game/rooms/{code}", headers=H(t4["a"])).json()["course_id"] == t4["c1"]
+    r = http.post(
         f"{base}/api/game/rooms", json={"game_id": gid, "course_id": t4["c2"]}, headers=H(t4["a"])
     )
     assert r.status_code == 422
-    assert httpx.post(f"{base}/api/game/rooms", json={"game_id": gid}, headers=H(t4["c"])).status_code == 403
-    assert httpx.post(
+    assert http.post(f"{base}/api/game/rooms", json={"game_id": gid}, headers=H(t4["c"])).status_code == 403
+    assert http.post(
         f"{base}/api/admin/games", json={"title": "no course"}, headers=H(t4["admin"])
     ).status_code == 422
 
@@ -517,21 +517,21 @@ def test_active_room_lock(t4):
     gid, qids = mk_quiz(t4, a, t4["c1"])
     _code, sid = start_room(t4, a, gid)
 
-    assert httpx.get(f"{base}/api/host/games/{gid}", headers=H(a)).json()["has_active_room"] is True
-    assert httpx.put(f"{base}/api/host/games/{gid}", json={"title": "x"}, headers=H(a)).status_code == 409
-    assert httpx.post(f"{base}/api/host/games/{gid}/questions", json=mc("new"), headers=H(a)).status_code == 409
-    assert httpx.put(
+    assert http.get(f"{base}/api/host/games/{gid}", headers=H(a)).json()["has_active_room"] is True
+    assert http.put(f"{base}/api/host/games/{gid}", json={"title": "x"}, headers=H(a)).status_code == 409
+    assert http.post(f"{base}/api/host/games/{gid}/questions", json=mc("new"), headers=H(a)).status_code == 409
+    assert http.put(
         f"{base}/api/host/games/{gid}/questions/{qids[0]}", json={"prompt": "x"}, headers=H(a)
     ).status_code == 409
-    assert httpx.post(
+    assert http.post(
         f"{base}/api/host/games/{gid}/questions/reorder", json={"order": qids[::-1]}, headers=H(a)
     ).status_code == 409
-    assert httpx.delete(f"{base}/api/host/games/{gid}/questions/{qids[0]}", headers=H(a)).status_code == 409
-    assert httpx.post(f"{base}/api/host/games/{gid}/archive", headers=H(a)).status_code == 409
+    assert http.delete(f"{base}/api/host/games/{gid}/questions/{qids[0]}", headers=H(a)).status_code == 409
+    assert http.post(f"{base}/api/host/games/{gid}/archive", headers=H(a)).status_code == 409
 
     assert end(t4, a, sid).json() == {"outcome": "removed"}
-    assert httpx.put(f"{base}/api/host/games/{gid}", json={"title": "ok"}, headers=H(a)).status_code == 200
-    assert httpx.post(f"{base}/api/host/games/{gid}/questions", json=mc("new"), headers=H(a)).status_code == 201
+    assert http.put(f"{base}/api/host/games/{gid}", json={"title": "ok"}, headers=H(a)).status_code == 200
+    assert http.post(f"{base}/api/host/games/{gid}/questions", json=mc("new"), headers=H(a)).status_code == 201
 
 
 async def test_edits_waiting_on_room_creation_are_refused(t4):
@@ -569,12 +569,12 @@ async def test_edits_waiting_on_room_creation_are_refused(t4):
         results = await asyncio.gather(*pending)
     for name, r in zip(edits, results):
         assert r.status_code == 409, (name, r.status_code, r.text)
-    qs = httpx.get(f"{base}/api/host/games/{gid}/questions", headers=H(a), timeout=T).json()
+    qs = http.get(f"{base}/api/host/games/{gid}/questions", headers=H(a), timeout=T).json()
     assert [(q["id"], q["prompt"], q["order_index"]) for q in qs] == [
         (qids[0], "original 1", 0),
         (qids[1], "original 2", 1),
     ]
-    game = httpx.get(f"{base}/api/host/games/{gid}", headers=H(a), timeout=T).json()
+    game = http.get(f"{base}/api/host/games/{gid}", headers=H(a), timeout=T).json()
     assert game["archived_at"] is None and game["has_active_room"] is True
 
 
@@ -595,48 +595,48 @@ async def test_concurrent_question_creates_get_contiguous_order(t4):
             await lock.wait_for_waiters(n)
         results = await asyncio.gather(*pending)
     assert [r.status_code for r in results] == [201] * n, [r.text for r in results]
-    qs = httpx.get(f"{base}/api/host/games/{gid}/questions", headers=H(a), timeout=T).json()
+    qs = http.get(f"{base}/api/host/games/{gid}/questions", headers=H(a), timeout=T).json()
     assert sorted(q["order_index"] for q in qs) == list(range(n + 1))
 
 
 def test_archive_and_restore(t4):
     base, a = t4["base"], t4["a"]
     gid, _ = mk_quiz(t4, a, t4["c1"])
-    assert httpx.post(f"{base}/api/host/games/{gid}/archive", headers=H(t4["c"])).status_code == 403
-    r = httpx.post(f"{base}/api/host/games/{gid}/archive", headers=H(a))
+    assert http.post(f"{base}/api/host/games/{gid}/archive", headers=H(t4["c"])).status_code == 403
+    r = http.post(f"{base}/api/host/games/{gid}/archive", headers=H(a))
     assert r.status_code == 200 and r.json()["archived_at"] is not None
 
-    active = httpx.get(f"{base}/api/host/courses/{t4['c1']}/games", headers=H(a)).json()
-    archived = httpx.get(f"{base}/api/host/courses/{t4['c1']}/games?archived=true", headers=H(a)).json()
+    active = http.get(f"{base}/api/host/courses/{t4['c1']}/games", headers=H(a)).json()
+    archived = http.get(f"{base}/api/host/courses/{t4['c1']}/games?archived=true", headers=H(a)).json()
     assert gid not in [g["id"] for g in active]
     assert gid in [g["id"] for g in archived]
 
-    assert httpx.post(f"{base}/api/game/rooms", json={"game_id": gid}, headers=H(a)).status_code == 409
-    assert httpx.put(f"{base}/api/host/games/{gid}", json={"title": "x"}, headers=H(a)).status_code == 409
-    assert httpx.post(f"{base}/api/host/games/{gid}/questions", json=mc("x"), headers=H(a)).status_code == 409
-    assert httpx.get(f"{base}/api/host/games/{gid}/export", headers=H(a)).status_code == 200
-    assert httpx.post(f"{base}/api/host/games/{gid}/archive", headers=H(a)).status_code == 409
+    assert http.post(f"{base}/api/game/rooms", json={"game_id": gid}, headers=H(a)).status_code == 409
+    assert http.put(f"{base}/api/host/games/{gid}", json={"title": "x"}, headers=H(a)).status_code == 409
+    assert http.post(f"{base}/api/host/games/{gid}/questions", json=mc("x"), headers=H(a)).status_code == 409
+    assert http.get(f"{base}/api/host/games/{gid}/export", headers=H(a)).status_code == 200
+    assert http.post(f"{base}/api/host/games/{gid}/archive", headers=H(a)).status_code == 409
 
-    assert httpx.post(f"{base}/api/host/games/{gid}/restore", headers=H(a)).status_code == 200
-    assert httpx.post(f"{base}/api/host/games/{gid}/restore", headers=H(a)).status_code == 409
+    assert http.post(f"{base}/api/host/games/{gid}/restore", headers=H(a)).status_code == 200
+    assert http.post(f"{base}/api/host/games/{gid}/restore", headers=H(a)).status_code == 409
     _code, sid = start_room(t4, a, gid)
-    assert httpx.post(f"{base}/api/host/games/{gid}/archive", headers=H(a)).status_code == 409
+    assert http.post(f"{base}/api/host/games/{gid}/archive", headers=H(a)).status_code == 409
     end(t4, a, sid)
 
 
 async def test_question_delete_rules(t4):
     base, a = t4["base"], t4["a"]
     gid, qids = mk_quiz(t4, a, t4["c1"], prompts=("Q1", "Q2", "Q3"))
-    assert httpx.delete(f"{base}/api/host/games/{gid}/questions/{qids[1]}", headers=H(a)).status_code == 204
-    qs = httpx.get(f"{base}/api/host/games/{gid}/questions", headers=H(a)).json()
+    assert http.delete(f"{base}/api/host/games/{gid}/questions/{qids[1]}", headers=H(a)).status_code == 204
+    qs = http.get(f"{base}/api/host/games/{gid}/questions", headers=H(a)).json()
     assert [q["order_index"] for q in qs] == [0, 1]
     assert [q["prompt"] for q in qs] == ["Q1", "Q3"]
 
     sid = await play_full(t4, a, t4["player"], gid, 2)
-    qs = httpx.get(f"{base}/api/host/games/{gid}/questions", headers=H(a)).json()
+    qs = http.get(f"{base}/api/host/games/{gid}/questions", headers=H(a)).json()
     assert all(q["has_answers"] for q in qs)
-    assert httpx.delete(f"{base}/api/host/games/{gid}/questions/{qids[0]}", headers=H(a)).status_code == 409
-    report = httpx.get(f"{base}/api/host/sessions/{sid}/report", headers=H(a)).text
+    assert http.delete(f"{base}/api/host/games/{gid}/questions/{qids[0]}", headers=H(a)).status_code == 409
+    report = http.get(f"{base}/api/host/sessions/{sid}/report", headers=H(a)).text
     assert "Q1" in report
 
 
@@ -649,13 +649,13 @@ def test_only_starter_or_admin_can_end(t4):
     base = t4["base"]
     gid, _ = mk_quiz(t4, t4["a"], t4["c1"])
     code, sid = start_room(t4, t4["a"], gid)
-    rooms_b = httpx.get(f"{base}/api/host/courses/{t4['c1']}/rooms", headers=H(t4["b"])).json()
+    rooms_b = http.get(f"{base}/api/host/courses/{t4['c1']}/rooms", headers=H(t4["b"])).json()
     mine = [r for r in rooms_b if r["session_id"] == sid][0]
     assert mine["can_end"] is False and mine["host_display_name"] == "t4_host_a"
     assert end(t4, t4["b"], sid).status_code == 403
-    assert httpx.delete(f"{base}/api/game/sessions/{sid}", headers=H(t4["b"])).status_code == 403
+    assert http.delete(f"{base}/api/game/sessions/{sid}", headers=H(t4["b"])).status_code == 403
     assert end(t4, t4["c"], sid).status_code == 403
-    rooms_admin = httpx.get(f"{base}/api/host/courses/{t4['c1']}/rooms", headers=H(t4["admin"])).json()
+    rooms_admin = http.get(f"{base}/api/host/courses/{t4['c1']}/rooms", headers=H(t4["admin"])).json()
     assert [r for r in rooms_admin if r["session_id"] == sid][0]["can_end"] is True
     assert end(t4, t4["admin"], sid).json() == {"outcome": "removed"}
     # Double end of a *removed* room: the row is gone, so 404 (an abandoned one is 409,
@@ -675,7 +675,7 @@ async def test_end_lobby_room_notifies_players(t4):
         await player.wait_for("game_abandoned", EV)
     finally:
         await player.disconnect()
-    assert httpx.get(f"{base}/api/game/rooms/{code}", headers=H(a)).status_code == 404
+    assert http.get(f"{base}/api/game/rooms/{code}", headers=H(a)).status_code == 404
     assert not room_key_exists(code)
 
 
@@ -710,9 +710,9 @@ async def test_end_in_progress_room_keeps_answers(t4):
     assert score_count(sid) == 1
     assert not room_key_exists(code)
     assert session_keys(sid) == []
-    sessions = httpx.get(f"{base}/api/host/courses/{t4['c1']}/sessions", headers=H(t4["b"])).json()
+    sessions = http.get(f"{base}/api/host/courses/{t4['c1']}/sessions", headers=H(t4["b"])).json()
     assert [s["status"] for s in sessions if s["session_id"] == sid] == ["ABANDONED"]
-    past = httpx.get(f"{base}/api/player/past-quizzes", headers=H(t4["player"])).json()
+    past = http.get(f"{base}/api/player/past-quizzes", headers=H(t4["player"])).json()
     assert [p["status"] for p in past if p["session_id"] == sid] == ["ABANDONED"]
     # Double end of an abandoned room: exactly 409 (the row is kept).
     assert end(t4, a, sid).status_code == 409
@@ -855,7 +855,7 @@ async def test_closing_one_of_two_host_sockets_is_not_a_disconnect(t4, second_jo
         for c in (old, new, player):
             await c.disconnect()
     assert await eventually(lambda: sql(f"SELECT COUNT(*) FROM game_sessions WHERE id='{sid}'") == "0", 2.0)
-    assert httpx.get(f"{base}/api/host/games/{gid}", headers=H(a)).json()["has_active_room"] is False
+    assert http.get(f"{base}/api/host/games/{gid}", headers=H(a)).json()["has_active_room"] is False
 
 
 def test_stale_room_is_listed_and_can_be_ended(t4):
@@ -863,12 +863,12 @@ def test_stale_room_is_listed_and_can_be_ended(t4):
     gid, _ = mk_quiz(t4, a, t4["c1"])
     code, sid = start_room(t4, a, gid)
     redis_cli("DEL", f"room:{code}")  # simulate TTL expiry / restart
-    rooms = httpx.get(f"{base}/api/host/courses/{t4['c1']}/rooms", headers=H(a)).json()
+    rooms = http.get(f"{base}/api/host/courses/{t4['c1']}/rooms", headers=H(a)).json()
     row = [r for r in rooms if r["session_id"] == sid][0]
     assert row["live"] is False and row["player_count"] is None
-    assert httpx.get(f"{base}/api/host/games/{gid}", headers=H(a)).json()["has_active_room"] is True
+    assert http.get(f"{base}/api/host/games/{gid}", headers=H(a)).json()["has_active_room"] is True
     assert end(t4, a, sid).json() == {"outcome": "removed"}
-    assert httpx.get(f"{base}/api/host/games/{gid}", headers=H(a)).json()["has_active_room"] is False
+    assert http.get(f"{base}/api/host/games/{gid}", headers=H(a)).json()["has_active_room"] is False
 
 
 async def test_rooms_tab_answered_count(t4):
@@ -878,7 +878,7 @@ async def test_rooms_tab_answered_count(t4):
     code, sid = start_room(t4, a, gid)
 
     def row() -> dict:
-        rooms = httpx.get(f"{base}/api/host/courses/{t4['c1']}/rooms", headers=H(t4["b"]), timeout=T)
+        rooms = http.get(f"{base}/api/host/courses/{t4['c1']}/rooms", headers=H(t4["b"]), timeout=T)
         assert rooms.status_code == 200, rooms.text
         return [r for r in rooms.json() if r["session_id"] == sid][0]
 
@@ -959,28 +959,28 @@ async def test_downloads_and_snapshot(t4):
     sid = await play_full(t4, a, t4["player"], gid, 2)
 
     # Any host of the course (B didn't run it) can download; another course's host can't.
-    raw = httpx.get(f"{base}/api/host/sessions/{sid}/export?format=raw", headers=H(t4["b"]))
+    raw = http.get(f"{base}/api/host/sessions/{sid}/export?format=raw", headers=H(t4["b"]))
     assert raw.status_code == 200
     rows = list(csv.reader(io.StringIO(raw.text)))
     assert rows[0] == ["Player", "Q1", "Q2", "Total"]
     assert float(rows[1][-1]) == 2.0
-    assert httpx.get(f"{base}/api/host/sessions/{sid}/report", headers=H(t4["b"])).status_code == 200
-    assert httpx.get(f"{base}/api/game/sessions/{sid}/export", headers=H(t4["b"])).status_code == 200
-    assert httpx.get(f"{base}/api/host/sessions/{sid}/export", headers=H(t4["c"])).status_code == 403
-    assert httpx.get(f"{base}/api/host/sessions/{sid}/report", headers=H(t4["c"])).status_code == 403
+    assert http.get(f"{base}/api/host/sessions/{sid}/report", headers=H(t4["b"])).status_code == 200
+    assert http.get(f"{base}/api/game/sessions/{sid}/export", headers=H(t4["b"])).status_code == 200
+    assert http.get(f"{base}/api/host/sessions/{sid}/export", headers=H(t4["c"])).status_code == 403
+    assert http.get(f"{base}/api/host/sessions/{sid}/report", headers=H(t4["c"])).status_code == 403
 
     # Edit after the session: downloads and Past Quizzes still show what was asked.
-    assert httpx.put(
+    assert http.put(
         f"{base}/api/host/games/{gid}/questions/{qids[0]}",
         json={"prompt": "Edited later", "points_value": 5},
         headers=H(a),
     ).status_code == 200
-    report = httpx.get(f"{base}/api/host/sessions/{sid}/report", headers=H(a)).text
+    report = http.get(f"{base}/api/host/sessions/{sid}/report", headers=H(a)).text
     assert "Original prompt one" in report and "Edited later" not in report
-    raw_after = httpx.get(f"{base}/api/host/sessions/{sid}/export?format=raw", headers=H(a))
+    raw_after = http.get(f"{base}/api/host/sessions/{sid}/export?format=raw", headers=H(a))
     assert raw_after.status_code == 200
     assert list(csv.reader(io.StringIO(raw_after.text))) == rows
-    canvas = httpx.get(
+    canvas = http.get(
         f"{base}/api/host/sessions/{sid}/export",
         params={"format": "canvas", "per_question": "true", "roster_only": "false"},
         headers=H(a),
@@ -989,7 +989,7 @@ async def test_downloads_and_snapshot(t4):
     crow = list(csv.reader(io.StringIO(canvas.text)))
     assert crow[0][5].startswith("Q1: Original prompt one") and "Edited later" not in canvas.text
     assert crow[1] == ["Points Possible", "", "", "", "", "1.0", "1.0"]  # not the edited 5
-    detail = httpx.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t4["player"])).json()
+    detail = http.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t4["player"])).json()
     assert detail["questions"][0]["prompt"] == "Original prompt one"
     assert detail["questions"][0]["maxPoints"] == 1.0
     assert detail["max_score"] == 2.0
@@ -999,7 +999,7 @@ async def test_download_totals_agree(t4):
     """The HTML report's per-player figures and both Canvas exports agree with the raw
     CSV totals for the same finished session (two players, different scores, a skip)."""
     base, a = t4["base"], t4["a"]
-    r = httpx.post(
+    r = http.post(
         f"{base}/api/host/courses/{t4['c1']}/games",
         json={"title": f"T4 totals {uuid.uuid4().hex[:6]}"},
         headers=H(a),
@@ -1009,7 +1009,7 @@ async def test_download_totals_agree(t4):
     gid = r.json()["id"]
     t4["created"].append(gid)
     for prompt, pts in (("Totals Q1", 2.0), ("Totals Q2", 1.0), ("Totals Q3", 3.0)):
-        r = httpx.post(
+        r = http.post(
             f"{base}/api/host/games/{gid}/questions", json=mc(prompt, pts), headers=H(a), timeout=T
         )
         assert r.status_code == 201, r.text
@@ -1041,7 +1041,7 @@ async def test_download_totals_agree(t4):
             await c.disconnect()
 
     def get(path: str, **params) -> str:
-        resp = httpx.get(f"{base}/api/host/sessions/{sid}/{path}", params=params, headers=H(a), timeout=T)
+        resp = http.get(f"{base}/api/host/sessions/{sid}/{path}", params=params, headers=H(a), timeout=T)
         assert resp.status_code == 200, resp.text
         return resp.text
 
@@ -1098,15 +1098,15 @@ async def test_abandoned_downloads_and_unplayed_questions(t4):
         await player.disconnect()
     assert end(t4, a, sid).json() == {"outcome": "abandoned"}
 
-    raw = httpx.get(f"{base}/api/host/sessions/{sid}/export?format=raw", headers=H(a)).text
+    raw = http.get(f"{base}/api/host/sessions/{sid}/export?format=raw", headers=H(a)).text
     row = list(csv.reader(io.StringIO(raw)))[1]
     assert row[1] == "1.0" and row[2] == ""
-    report = httpx.get(f"{base}/api/host/sessions/{sid}/report", headers=H(a)).text
+    report = http.get(f"{base}/api/host/sessions/{sid}/report", headers=H(a)).text
     assert "Reached question" in report and "Never reached question" not in report
 
     # Canvas: the unasked question's "Points Possible" and score cells are blank, and the
     # single-column format counts only asked questions.
-    per_q = httpx.get(
+    per_q = http.get(
         f"{base}/api/host/sessions/{sid}/export",
         params={"format": "canvas", "per_question": "true", "roster_only": "false"},
         headers=H(a),
@@ -1114,7 +1114,7 @@ async def test_abandoned_downloads_and_unplayed_questions(t4):
     prow = list(csv.reader(io.StringIO(per_q)))
     assert prow[1] == ["Points Possible", "", "", "", "", "1.0", ""]
     assert prow[2][5:] == ["1.0", ""]
-    single = httpx.get(
+    single = http.get(
         f"{base}/api/host/sessions/{sid}/export",
         params={"format": "canvas", "roster_only": "false"},
         headers=H(a),
@@ -1122,13 +1122,13 @@ async def test_abandoned_downloads_and_unplayed_questions(t4):
     srow = list(csv.reader(io.StringIO(single)))
     assert srow[1][5] == "1.0" and srow[2][5] == "1.0"
 
-    detail = httpx.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t4["player"])).json()
+    detail = http.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t4["player"])).json()
     assert detail["status"] == "ABANDONED"
     assert detail["questions"][1] == {"order_index": 1, "played": False}
     assert "Never reached question" not in json.dumps(detail)
     # Max score counts only the asked question (1 of 2), in the list and the detail.
     assert detail["max_score"] == 1.0 and detail["score"] == 1.0
-    items = httpx.get(f"{base}/api/player/past-quizzes", headers=H(t4["player"])).json()
+    items = http.get(f"{base}/api/player/past-quizzes", headers=H(t4["player"])).json()
     assert [(p["score"], p["max_score"]) for p in items if p["session_id"] == sid] == [(1.0, 1.0)]
 
 
@@ -1140,7 +1140,7 @@ async def test_downloads_refused_until_session_finished(t4):
 
     def downloads() -> list[int]:
         return [
-            httpx.get(f"{base}{path}", headers=H(token), timeout=T).status_code
+            http.get(f"{base}{path}", headers=H(token), timeout=T).status_code
             for token in (a, t4["admin"])
             for path in (
                 f"/api/host/sessions/{sid}/export",
@@ -1177,7 +1177,7 @@ async def test_game_over_max_score_comes_from_snapshot(t4):
             await ask_and_answer(host, player)
             await host.emit("host_advance", {})
             await host.wait_for("question_results", EV)
-        assert httpx.put(
+        assert http.put(
             f"{base}/api/host/games/{gid}/questions/{qids[0]}",
             json={"points_value": 7},
             headers=H(a),
@@ -1190,7 +1190,7 @@ async def test_game_over_max_score_comes_from_snapshot(t4):
         await host.disconnect()
         await player.disconnect()
     assert over["maxPossibleScore"] == 2
-    items = httpx.get(f"{base}/api/player/past-quizzes", headers=H(t4["player"])).json()
+    items = http.get(f"{base}/api/player/past-quizzes", headers=H(t4["player"])).json()
     assert [p["max_score"] for p in items if p["session_id"] == sid] == [2.0]
 
 
@@ -1212,11 +1212,11 @@ async def test_guest_merge_is_starter_or_admin(t4):
         await player.disconnect()
 
     for token, can in ((t4["b"], False), (a, True), (t4["admin"], True)):
-        sessions = httpx.get(f"{base}/api/host/courses/{t4['c1']}/sessions", headers=H(token)).json()
+        sessions = http.get(f"{base}/api/host/courses/{t4['c1']}/sessions", headers=H(token)).json()
         assert [s["can_merge_guests"] for s in sessions if s["session_id"] == sid] == [can]
-    assert httpx.get(f"{base}/api/game/sessions/{sid}/guests", headers=H(t4["b"])).status_code == 403
-    assert httpx.get(f"{base}/api/game/sessions/{sid}/guests", headers=H(a)).status_code == 200
-    assert httpx.get(f"{base}/api/game/sessions/{sid}/guests", headers=H(t4["admin"])).status_code == 200
+    assert http.get(f"{base}/api/game/sessions/{sid}/guests", headers=H(t4["b"])).status_code == 403
+    assert http.get(f"{base}/api/game/sessions/{sid}/guests", headers=H(a)).status_code == 200
+    assert http.get(f"{base}/api/game/sessions/{sid}/guests", headers=H(t4["admin"])).status_code == 200
 
 
 def netid_user(t4, on_roster: bool = True) -> tuple[str, str, str]:
@@ -1225,14 +1225,14 @@ def netid_user(t4, on_roster: bool = True) -> tuple[str, str, str]:
     base = t4["base"]
     netid = f"t4m{uuid.uuid4().hex[:6]}"
     if on_roster:
-        r = httpx.post(
+        r = http.post(
             f"{base}/api/host/courses/{t4['c1']}/roster/import",
             json={"rows": [{"netid": netid, "full_name": "Mia Merge", "email": f"{netid}@example.com"}]},
             headers=H(t4["a"]),
             timeout=T,
         )
         assert r.status_code == 200 and r.json()["imported"] == 1, r.text
-    login = httpx.post(f"{base}/api/auth/login", json={"netid": netid}, timeout=T)
+    login = http.post(f"{base}/api/auth/login", json={"netid": netid}, timeout=T)
     assert login.status_code == 200, login.text
     uid = sql(f"SELECT id FROM users WHERE netid='{netid}'")
     return netid, login.json()["temp_token"], uid
@@ -1262,7 +1262,7 @@ async def play_one(t4, gid: int, player_tokens: list[str], code_sid=None) -> str
 
 
 def merge(t4, token, sid, guest_id, netid) -> httpx.Response:
-    return httpx.post(
+    return http.post(
         f"{t4['base']}/api/game/sessions/{sid}/merge-guest",
         json={"guest_user_id": guest_id, "target_netid": netid},
         headers=H(token),
@@ -1271,7 +1271,7 @@ def merge(t4, token, sid, guest_id, netid) -> httpx.Response:
 
 
 def guest_id_in(t4, sid: str) -> str:
-    guests = httpx.get(f"{t4['base']}/api/game/sessions/{sid}/guests", headers=H(t4["a"]), timeout=T).json()
+    guests = http.get(f"{t4['base']}/api/game/sessions/{sid}/guests", headers=H(t4["a"]), timeout=T).json()
     assert len(guests) == 1, guests
     return guests[0]["id"]
 
@@ -1330,7 +1330,7 @@ async def test_guest_merge_refusals(t4):
     # The admin route keeps its pre-T4 behaviour: no session, all of the guest's scores move.
     admin_merge = f"{base}/api/admin/users/merge-guest"
     body = {"guest_user_id": g_other, "target_netid": netid}
-    r = httpx.post(admin_merge, json=body, headers=H(t4["admin"]), timeout=T)
+    r = http.post(admin_merge, json=body, headers=H(t4["admin"]), timeout=T)
     assert r.status_code == 204, r.text
     assert scores_of(sid2, uid) == 1 and scores_of(sid2, g_other) == 0
 
@@ -1361,7 +1361,7 @@ async def test_concurrent_merges_into_one_target(t4):
     code, sid = start_room(t4, a, gid)
     guests = create_guest_tokens(base, code, 2)
     await play_one(t4, gid, guests, (code, sid))
-    listed = httpx.get(f"{base}/api/game/sessions/{sid}/guests", headers=H(a), timeout=T).json()
+    listed = http.get(f"{base}/api/game/sessions/{sid}/guests", headers=H(a), timeout=T).json()
     g1, g2 = [g["id"] for g in listed]
     netid, _, uid = netid_user(t4)
 
@@ -1393,7 +1393,7 @@ async def test_host_guest_merge_refused_until_session_finished(t4):
     netid, _, uid = netid_user(t4)
     guests_url = f"{base}/api/game/sessions/{sid}/guests"
 
-    assert httpx.get(guests_url, headers=H(a), timeout=T).status_code == 409  # LOBBY
+    assert http.get(guests_url, headers=H(a), timeout=T).status_code == 409  # LOBBY
     host = await join(base, a, code, "HOST", "host")
     player = await join(base, guest, code, "PLAYER", "guest")
     try:
@@ -1403,7 +1403,7 @@ async def test_host_guest_merge_refused_until_session_finished(t4):
             f"WHERE s.session_id='{sid}' AND u.role='GUEST'"
         )
         for token in (a, t4["admin"]):  # IN_PROGRESS
-            assert httpx.get(guests_url, headers=H(token), timeout=T).status_code == 409
+            assert http.get(guests_url, headers=H(token), timeout=T).status_code == 409
             r = merge(t4, token, sid, g, netid)
             assert r.status_code == 409 and "finished" in r.json()["message"], r.text
         assert scores_of(sid, g) == 1 and scores_of(sid, uid) == 0
@@ -1414,7 +1414,7 @@ async def test_host_guest_merge_refused_until_session_finished(t4):
 
     url = f"{base}/api/game/sessions/{sid}/merge-guest"
     for body in ({"guest_user_id": None, "target_netid": netid}, {"guest_user_id": g}):
-        assert httpx.post(url, json=body, headers=H(a), timeout=T).status_code == 422
+        assert http.post(url, json=body, headers=H(a), timeout=T).status_code == 422
     assert guest_id_in(t4, sid) == g
     assert merge(t4, a, sid, g, netid).status_code == 204
     assert scores_of(sid, uid) == 1
@@ -1486,15 +1486,15 @@ async def test_past_quizzes_visibility(t4):
     base, a = t4["base"], t4["a"]
     gid, _ = mk_quiz(t4, a, t4["c1"], prompts=("P1",))
     sid = await play_full(t4, a, t4["player"], gid, 1)
-    mine = httpx.get(f"{base}/api/player/past-quizzes", headers=H(t4["player"])).json()
+    mine = http.get(f"{base}/api/player/past-quizzes", headers=H(t4["player"])).json()
     assert sid in [p["session_id"] for p in mine]
     # Another *player* of the same course who didn't play it can't see or read it.
-    other = httpx.get(f"{base}/api/player/past-quizzes", headers=H(t4["player2"]))
+    other = http.get(f"{base}/api/player/past-quizzes", headers=H(t4["player2"]))
     assert other.status_code == 200 and sid not in [p["session_id"] for p in other.json()]
-    r = httpx.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t4["player2"]))
+    r = http.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t4["player2"]))
     assert r.status_code == 404
     # Nor can a host of the course (Past Quizzes is only the caller's own attempts).
-    assert httpx.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t4["b"])).status_code == 404
+    assert http.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t4["b"])).status_code == 404
 
     # A live IN_PROGRESS session is never readable, even by a player in it.
     code, live_sid = start_room(t4, a, gid)
@@ -1502,7 +1502,7 @@ async def test_past_quizzes_visibility(t4):
     player = await join(base, t4["player"], code, "PLAYER", "player")
     try:
         await ask_and_answer(host, player)
-        r = httpx.get(f"{base}/api/player/past-quizzes/{live_sid}", headers=H(t4["player"]))
+        r = http.get(f"{base}/api/player/past-quizzes/{live_sid}", headers=H(t4["player"]))
         assert r.status_code == 404
     finally:
         await host.disconnect()
@@ -1516,7 +1516,7 @@ async def test_partial_credit_is_not_correct(t4):
     false in the game-over questionSummary and in Past Quizzes; a full-points answer is true.
     (The player recap still shows any positive points as correct; that is display only.)"""
     base, a = t4["base"], t4["a"]
-    r = httpx.post(
+    r = http.post(
         f"{base}/api/host/courses/{t4['c1']}/games",
         json={"title": f"T4 partial {uuid.uuid4().hex[:6]}"},
         headers=H(a),
@@ -1535,7 +1535,7 @@ async def test_partial_credit_is_not_correct(t4):
         "time_limit_seconds": 30,
     }
     for q in (multi, {**multi, "prompt": "Pick both again"}):
-        r = httpx.post(f"{base}/api/host/games/{gid}/questions", json=q, headers=H(a), timeout=T)
+        r = http.post(f"{base}/api/host/games/{gid}/questions", json=q, headers=H(a), timeout=T)
         assert r.status_code == 201, r.text
 
     code, sid = start_room(t4, a, gid)
@@ -1564,7 +1564,7 @@ async def test_partial_credit_is_not_correct(t4):
         (1, 2, False),
         (2, 2, True),
     ]
-    detail = httpx.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t4["player"])).json()
+    detail = http.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t4["player"])).json()
     partial, full = detail["questions"]
     assert partial["isCorrect"] is False and 0 < partial["pointsAwarded"] < partial["maxPoints"]
     assert full["isCorrect"] is True and full["pointsAwarded"] == full["maxPoints"]
@@ -1575,7 +1575,7 @@ async def test_non_latin_title_downloads(t4):
     base, a = t4["base"], t4["a"]
     title = "测验 クイズ 퀴즈"
     gid, _ = mk_quiz(t4, a, t4["c1"], prompts=("CJK Q",))
-    r = httpx.put(f"{base}/api/host/games/{gid}", json={"title": title}, headers=H(a), timeout=T)
+    r = http.put(f"{base}/api/host/games/{gid}", json={"title": title}, headers=H(a), timeout=T)
     assert r.status_code == 200, r.text
     sid = await play_full(t4, a, t4["player"], gid, 1)
 
@@ -1589,11 +1589,11 @@ async def test_non_latin_title_downloads(t4):
         (f"/api/game/sessions/{sid}/export", {}),
     ):
         token = t4["admin"] if path.startswith("/api/admin") else a
-        resp = httpx.get(f"{base}{path}", params=params, headers=H(token), timeout=T)
+        resp = http.get(f"{base}{path}", params=params, headers=H(token), timeout=T)
         assert resp.status_code == 200, (path, params, resp.text)
         disposition = resp.headers["content-disposition"]
         assert disposition.isascii() and 'filename="' in disposition, disposition
-    bundle = httpx.get(f"{base}/api/host/games/{gid}/export", headers=H(a), timeout=T).json()
+    bundle = http.get(f"{base}/api/host/games/{gid}/export", headers=H(a), timeout=T).json()
     assert bundle["game"]["title"] == title
 
 
@@ -1602,7 +1602,7 @@ def test_guest_has_no_past_quizzes(t4):
     gid, _ = mk_quiz(t4, t4["a"], t4["c1"])
     code, sid = start_room(t4, t4["a"], gid)
     guest = create_guest_tokens(base, code, 1)[0]
-    assert httpx.get(f"{base}/api/player/past-quizzes", headers=H(guest)).status_code == 403
+    assert http.get(f"{base}/api/player/past-quizzes", headers=H(guest)).status_code == 403
     end(t4, t4["a"], sid)
 
 
@@ -1614,16 +1614,16 @@ def test_guest_has_no_past_quizzes(t4):
 async def test_roster_upload_and_deactivate(t4):
     base, a, c1 = t4["base"], t4["a"], t4["c1"]
     netid = f"t4n{uuid.uuid4().hex[:6]}"
-    r = httpx.post(
+    r = http.post(
         f"{base}/api/host/courses/{c1}/roster/import",
         json={"rows": [{"netid": netid, "full_name": "Nora Net", "email": f"{netid}@example.com"}]},
         headers=H(a),
     )
     assert r.status_code == 200 and r.json()["imported"] == 1, r.text
-    entry = [e for e in httpx.get(f"{base}/api/host/courses/{c1}/roster", headers=H(a)).json() if e["netid"] == netid][0]
+    entry = [e for e in http.get(f"{base}/api/host/courses/{c1}/roster", headers=H(a)).json() if e["netid"] == netid][0]
 
     # Dev-mode NetID login returns a temp token, which sockets accept like the OAuth flow.
-    login = httpx.post(f"{base}/api/auth/login", json={"netid": netid}, timeout=T)
+    login = http.post(f"{base}/api/auth/login", json={"netid": netid}, timeout=T)
     assert login.status_code == 200, login.text
     netid_token = login.json()["temp_token"]
 
@@ -1632,7 +1632,7 @@ async def test_roster_upload_and_deactivate(t4):
     ok = await join(base, netid_token, code, "PLAYER", "netid")
     await ok.disconnect()
 
-    assert httpx.patch(
+    assert http.patch(
         f"{base}/api/host/courses/{c1}/roster/{entry['id']}", json={"is_active": False}, headers=H(a)
     ).status_code == 200
     blocked = TestSocketClient(base, netid_token, "netid-blocked")
@@ -1649,7 +1649,7 @@ async def test_roster_upload_and_deactivate(t4):
 def test_roster_patch_to_existing_netid_is_409(t4):
     base, c1 = t4["base"], t4["c1"]
     n1, n2 = f"t4d{uuid.uuid4().hex[:6]}", f"t4d{uuid.uuid4().hex[:6]}"
-    r = httpx.post(
+    r = http.post(
         f"{base}/api/host/courses/{c1}/roster/import",
         json={"rows": [
             {"netid": n, "full_name": n, "email": f"{n}@example.com"} for n in (n1, n2)
@@ -1657,17 +1657,17 @@ def test_roster_patch_to_existing_netid_is_409(t4):
         headers=H(t4["a"]),
     )
     assert r.status_code == 200, r.text
-    second = [e for e in httpx.get(f"{base}/api/host/courses/{c1}/roster", headers=H(t4["a"])).json()
+    second = [e for e in http.get(f"{base}/api/host/courses/{c1}/roster", headers=H(t4["a"])).json()
               if e["netid"] == n2][0]
     for prefix, token in (("/api/host", t4["a"]), ("/api/admin", t4["admin"])):
         for netid in (n1, f"  {n1.upper()} "):  # exact, and equal after normalising
-            r = httpx.patch(
+            r = http.patch(
                 f"{base}{prefix}/courses/{c1}/roster/{second['id']}",
                 json={"netid": netid},
                 headers=H(token),
             )
             assert r.status_code == 409, (prefix, netid, r.status_code, r.text)
-    roster = httpx.get(f"{base}/api/host/courses/{c1}/roster", headers=H(t4["a"])).json()
+    roster = http.get(f"{base}/api/host/courses/{c1}/roster", headers=H(t4["a"])).json()
     assert sorted(e["netid"] for e in roster if e["netid"] in (n1, n2)) == sorted([n1, n2])
 
 
@@ -1675,13 +1675,13 @@ def test_import_sample_file_into_course(t4):
     base = t4["base"]
     sample = pathlib.Path(_REPO_ROOT, "sample_games", "cs_first_day.json")
     files = {"file": ("cs_first_day.json", sample.read_bytes(), "application/json")}
-    r = httpx.post(f"{base}/api/host/courses/{t4['c1']}/games/import", files=files, headers=H(t4["a"]))
+    r = http.post(f"{base}/api/host/courses/{t4['c1']}/games/import", files=files, headers=H(t4["a"]))
     assert r.status_code == 201, r.text
     t4["created"].append(r.json()["game_id"])
-    game = httpx.get(f"{base}/api/host/games/{r.json()['game_id']}", headers=H(t4["a"])).json()
+    game = http.get(f"{base}/api/host/games/{r.json()['game_id']}", headers=H(t4["a"])).json()
     assert game["course_id"] == t4["c1"]
     assert game["question_count"] == len(json.loads(sample.read_text())["questions"])
-    r = httpx.post(f"{base}/api/host/courses/{t4['c2']}/games/import", files=files, headers=H(t4["a"]))
+    r = http.post(f"{base}/api/host/courses/{t4['c2']}/games/import", files=files, headers=H(t4["a"]))
     assert r.status_code == 403
 
 
@@ -1693,21 +1693,21 @@ def test_import_sample_file_into_course(t4):
 def test_cleanup_script_refuses_non_test_course(t4, base_url, admin_token):
     from .conftest import run_backend_script
 
-    r = httpx.post(
+    r = http.post(
         f"{base_url}/api/admin/courses",
         json={"name": f"Real-looking course {uuid.uuid4().hex[:6]}", "semester": "Test"},
         headers=H(admin_token),
     )
     cid = r.json()["id"]
-    r = httpx.post(
+    r = http.post(
         f"{base_url}/api/host/courses/{cid}/games", json={"title": "keep me"}, headers=H(admin_token)
     )
     gid = r.json()["id"]
     res = run_backend_script("scripts.cleanup_test_quiz", "--game-id", str(gid))
     assert res.returncode == 3, res.stdout + res.stderr
-    assert httpx.get(f"{base_url}/api/host/games/{gid}", headers=H(admin_token)).status_code == 200
+    assert http.get(f"{base_url}/api/host/games/{gid}", headers=H(admin_token)).status_code == 200
     # Leave it archived (quizzes can't be deleted).
-    httpx.post(f"{base_url}/api/host/games/{gid}/archive", headers=H(admin_token))
+    http.post(f"{base_url}/api/host/games/{gid}/archive", headers=H(admin_token))
 
 
 def test_game_setup_refuses_non_local_stack(tmp_path):
@@ -1775,10 +1775,10 @@ async def test_cleanup_removes_quiz_and_redis_but_keeps_course_and_users(t4):
 
     # The course, its access grants, and the users are untouched.
     assert sql(f"SELECT COUNT(*) FROM courses WHERE id={c1}") == "1"
-    assert httpx.get(f"{base}/api/host/courses/{c1}/games", headers=H(a)).status_code == 200
+    assert http.get(f"{base}/api/host/courses/{c1}/games", headers=H(a)).status_code == 200
     ids = "','".join([t4["a_id"], t4["player_id"]])
     assert sql(f"SELECT COUNT(*) FROM users WHERE id IN ('{ids}')") == "2"
-    assert httpx.get(f"{base}/api/player/past-quizzes", headers=H(t4["player"])).status_code == 200
+    assert http.get(f"{base}/api/player/past-quizzes", headers=H(t4["player"])).status_code == 200
     # Disconnect handlers that ran after the cleanup recreated nothing.
     assert not await eventually(lambda: room_key_exists(code) or session_keys(sid), 1.0)
     # Idempotent: the fixture teardown's second run is a no-op.

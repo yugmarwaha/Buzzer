@@ -8,9 +8,8 @@ from __future__ import annotations
 
 import asyncio
 
-import httpx
 
-from .conftest import create_guest_tokens, create_questions, create_room
+from .conftest import http, create_guest_tokens, create_questions, create_room
 from .engine.socket_client import TestSocketClient
 from .scenarios.all_question_types import MC_ACCURACY
 
@@ -25,7 +24,7 @@ class _OneQuestion:
 
 def _room_with_limit(base_url, admin_token, game_setup, limit: int) -> str:
     game_id = game_setup["game_id"]
-    r = httpx.put(
+    r = http.put(
         f"{base_url}/api/admin/games/{game_id}",
         json={"max_players": limit},
         headers={"Authorization": f"Bearer {admin_token}"},

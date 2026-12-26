@@ -15,10 +15,9 @@ Adding new coverage:
 """
 from __future__ import annotations
 
-import httpx
 import pytest
 
-from .conftest import create_guest_tokens, create_questions, create_room
+from .conftest import http, create_guest_tokens, create_questions, create_room
 from .engine.orchestrator import run_game
 from .engine.scoring import compute_expected_summary
 from .scenarios import collect_all_scenarios
@@ -60,7 +59,7 @@ async def test_game_scenario(scenario, game_setup, base_url, admin_token, fast_m
         _assert_player_outcome(scenario, player_idx, payload)
 
     # ── Verify session is marked COMPLETED in MySQL ───────────────────────────
-    r = httpx.get(
+    r = http.get(
         f"{base_url}/api/game/rooms/{room_code}",
         headers={"Authorization": f"Bearer {admin_token}"},
         timeout=10.0,

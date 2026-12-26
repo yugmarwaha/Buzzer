@@ -24,7 +24,7 @@ import httpx
 import pytest
 from PIL import Image
 
-from .conftest import _REPO_ROOT, create_guest_tokens, cleanup_test_images
+from .conftest import http, _REPO_ROOT, create_guest_tokens, cleanup_test_images
 from .engine.socket_client import TestSocketClient as SocketClient
 from .test_t4_host_admin import (  # noqa: F401  (t4 is a fixture)
     EV,
@@ -75,7 +75,7 @@ def host_of(t8, course: int) -> str:
 
 def upload_raw(t8, data: bytes, name: str = "a.png", course: int | None = None, token=None):
     course = course or t8["c1"]
-    return httpx.post(
+    return http.post(
         f"{t8['base']}/api/host/courses/{course}/images",
         files={"file": (name, data, "application/octet-stream")},
         headers=H(token or host_of(t8, course)),
@@ -90,7 +90,7 @@ def up(t8, color: str = "red", course: int | None = None, fmt: str = "PNG") -> d
 
 
 def replace(t8, image_id: int, color: str = "blue", token=None) -> httpx.Response:
-    return httpx.put(
+    return http.put(
         f"{t8['base']}/api/host/images/{image_id}",
         files={"file": (f"{color}.png", img(color=color), "image/png")},
         headers=H(token or t8["a"]),
@@ -99,17 +99,17 @@ def replace(t8, image_id: int, color: str = "blue", token=None) -> httpx.Respons
 
 
 def delete(t8, image_id: int, token=None) -> httpx.Response:
-    return httpx.delete(
+    return http.delete(
         f"{t8['base']}/api/host/images/{image_id}", headers=H(token or t8["a"]), timeout=T
     )
 
 
 def view(t8, url: str) -> httpx.Response:
-    return httpx.get(f"{t8['base']}{url}", timeout=T)
+    return http.get(f"{t8['base']}{url}", timeout=T)
 
 
 def listing(t8, course: int | None = None) -> dict[int, dict]:
-    r = httpx.get(
+    r = http.get(
         f"{t8['base']}/api/host/courses/{course or t8['c1']}/images",
         headers=H(t8["a"]),
         timeout=T,
@@ -147,7 +147,7 @@ def new_quiz(t8, token=None, course: int | None = None) -> int:
 
 
 def add_q(t8, gid: int, body: dict, token=None) -> httpx.Response:
-    return httpx.post(
+    return http.post(
         f"{t8['base']}/api/host/games/{gid}/questions",
         json=body,
         headers=H(token or t8["a"]),
@@ -156,7 +156,7 @@ def add_q(t8, gid: int, body: dict, token=None) -> httpx.Response:
 
 
 def put_q(t8, gid: int, qid: int, body: dict) -> httpx.Response:
-    return httpx.put(
+    return http.put(
         f"{t8['base']}/api/host/games/{gid}/questions/{qid}",
         json=body,
         headers=H(t8["a"]),
@@ -165,24 +165,24 @@ def put_q(t8, gid: int, qid: int, body: dict) -> httpx.Response:
 
 
 def questions(t8, gid: int) -> list[dict]:
-    r = httpx.get(f"{t8['base']}/api/host/games/{gid}/questions", headers=H(t8["a"]), timeout=T)
+    r = http.get(f"{t8['base']}/api/host/games/{gid}/questions", headers=H(t8["a"]), timeout=T)
     assert r.status_code == 200, r.text
     return r.json()
 
 
 def archive(t8, gid: int, restore: bool = False) -> None:
     action = "restore" if restore else "archive"
-    r = httpx.post(f"{t8['base']}/api/host/games/{gid}/{action}", headers=H(t8["a"]), timeout=T)
+    r = http.post(f"{t8['base']}/api/host/games/{gid}/{action}", headers=H(t8["a"]), timeout=T)
     assert r.status_code == 200, r.text
 
 
 def export(t8, gid: int) -> httpx.Response:
-    return httpx.get(f"{t8['base']}/api/host/games/{gid}/export", headers=H(t8["a"]), timeout=T)
+    return http.get(f"{t8['base']}/api/host/games/{gid}/export", headers=H(t8["a"]), timeout=T)
 
 
 def import_file(t8, raw: bytes, course: int | None = None) -> httpx.Response:
     course = course or t8["c1"]
-    r = httpx.post(
+    r = http.post(
         f"{t8['base']}/api/host/courses/{course}/games/import",
         files={"file": ("quiz.json", raw, "application/json")},
         headers=H(host_of(t8, course)),
@@ -314,7 +314,7 @@ def test_access_and_public_view(t8):
     image = up(t8)
     # Another course's host: 403 on everything.
     assert upload_raw(t8, img(), token=t8["c"]).status_code == 403
-    r = httpx.get(f"{base}/api/host/courses/{t8['c1']}/images", headers=H(t8["c"]), timeout=T)
+    r = http.get(f"{base}/api/host/courses/{t8['c1']}/images", headers=H(t8["c"]), timeout=T)
     assert r.status_code == 403
     assert replace(t8, image["id"], token=t8["c"]).status_code == 403
     assert delete(t8, image["id"], token=t8["c"]).status_code == 403
@@ -463,10 +463,10 @@ async def test_replace_repoints_current_quizzes_and_keeps_history(t8):
     assert view(t8, first["url"]).content == old_bytes
     assert first["id"] not in listing(t8) and new["id"] in listing(t8)
     # The finished session still shows the original image.
-    detail = httpx.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t8["player"])).json()
+    detail = http.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t8["player"])).json()
     assert detail["questions"][0]["config"]["promptImageId"] == first["id"]
     assert detail["image_urls"] == {str(first["id"]): first["url"]}
-    report = httpx.get(f"{base}/api/host/sessions/{sid}/report", headers=H(t8["a"])).text
+    report = http.get(f"{base}/api/host/sessions/{sid}/report", headers=H(t8["a"])).text
     assert base64.b64encode(old_bytes).decode() in report
     # A second replace of the old version → 409.
     r = replace(t8, first["id"], "green")
@@ -550,7 +550,7 @@ async def test_soft_delete_keeps_history_and_version_chain(t8):
     r = put_q(t8, gid, qid, {"config": {"options": ["A", "B"], "promptImageId": a["id"]}})
     assert r.status_code == 422 and "not current" in r.text, r.text
     assert view(t8, a["url"]).status_code == 200
-    detail = httpx.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t8["player"])).json()
+    detail = http.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t8["player"])).json()
     assert detail["image_urls"] == {str(a["id"]): a["url"]}
 
     # Soft delete: a current image used only by a snapshot.
@@ -584,7 +584,7 @@ def test_export_import_round_trip(t8):
     assert bundle["questions"][0]["config"]["promptImageId"] == "img-1"
     assert bundle["questions"][1]["config"]["imageId"] == "img-1"
     # Into another course: new image rows there, same bytes.
-    r = httpx.post(
+    r = http.post(
         f"{t8['base']}/api/admin/games/import",
         files={"file": ("q.json", raw.content, "application/json")},
         data={"course_id": str(t8["c2"])},
@@ -593,7 +593,7 @@ def test_export_import_round_trip(t8):
     )
     assert r.status_code == 201, r.text
     t8["created"].append(r.json()["game_id"])
-    new_qs = httpx.get(
+    new_qs = http.get(
         f"{t8['base']}/api/host/games/{r.json()['game_id']}/questions",
         headers=H(t8["admin"]),
         timeout=T,
@@ -703,7 +703,7 @@ async def test_live_game_carries_image_urls(t8):
     finally:
         await host.disconnect()
         await player.disconnect()
-    detail = httpx.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t8["player"])).json()
+    detail = http.get(f"{base}/api/player/past-quizzes/{sid}", headers=H(t8["player"])).json()
     assert detail["image_urls"] == over["imageUrls"]
 
 
