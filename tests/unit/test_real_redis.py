@@ -70,6 +70,34 @@ async def test_concurrent_increments_all_land(clients):
     assert (await state.get_room_state(clients[0], ROOM))["n"] == WRITERS
 
 
+async def test_end_waits_for_inflight_question_write(clients, monkeypatch):
+    from app.services import question_timers
+
+    writer, closer = clients[:2]
+    await state.set_room_state(writer, ROOM, {"session_id": SESSION})
+    attempted = asyncio.Event()
+    original_set = closer.set
+
+    async def observe_lock(*args, **kwargs):
+        result = await original_set(*args, **kwargs)
+        attempted.set()
+        return result
+
+    monkeypatch.setattr(closer, "set", observe_lock)
+    async with state.room_state_lock(writer, ROOM) as held:
+        assert held
+        room = await state.get_room_state(writer, ROOM)
+        cleanup = asyncio.create_task(state.delete_room_state(closer, ROOM, SESSION))
+        await asyncio.wait_for(attempted.wait(), timeout=2)
+        assert not cleanup.done()
+        await question_timers.arm(writer, ROOM, room, SESSION, {"question_id": 1}, 10)
+
+    await cleanup
+    assert await state.get_room_state(writer, ROOM) is None
+    assert await state.get_current_question(writer, SESSION) is None
+    assert await writer.zscore(state.DEADLINES, ROOM) is None
+
+
 async def test_lock_is_exclusive_across_connections(clients):
     inside = 0
     peak = 0

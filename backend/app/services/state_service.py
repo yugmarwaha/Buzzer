@@ -227,6 +227,15 @@ async def refresh_room_ttl(redis: Redis, code: str) -> None:
 
 async def delete_room_state(redis: Redis, code: str, session_id: str) -> None:
     """Clean up all keys for a completed/abandoned room."""
+    # A start or advance may already have read the room under this lock.
+    # Let it finish before deleting so its write cannot undo cleanup.
+    async with room_state_lock(redis, code) as held:
+        if not held:
+            raise RoomLockBusyError(code)
+        await _delete_room_keys(redis, code, session_id)
+
+
+async def _delete_room_keys(redis: Redis, code: str, session_id: str) -> None:
     # Enumerate only this room's seats and question IDs. Remove the index entry
     # and the schedule in the same operation as the room itself.
     await redis.eval(
