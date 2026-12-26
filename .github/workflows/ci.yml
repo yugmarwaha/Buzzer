@@ -10,29 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  python-lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      # Pinned so a future ruff release with new rules can't suddenly fail every PR
-      - run: pip install "ruff==0.15.21" --quiet
-      - run: ruff check backend/ scripts/
-      - run: ruff format --check backend/ scripts/
-
   frontend-typecheck:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        app: [host, player, admin]
-    defaults:
-      run:
-        working-directory: frontend/${{ matrix.app }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,8 +19,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm ci --no-audit --no-fund
-      - run: ./node_modules/.bin/tsc --noEmit
+      - name: Type-check all three apps in parallel
+        run: |
+          pids=()
+          for app in host player admin; do
+            (cd "frontend/$app" && npm ci --no-audit --no-fund && ./node_modules/.bin/tsc --noEmit) &
+            pids+=("$!")
+          done
+          status=0
+          for pid in "${pids[@]}"; do wait "$pid" || status=$?; done
+          exit "$status"
 
   unit-tests:
     runs-on: ubuntu-latest
@@ -59,9 +46,13 @@ jobs:
           docker run -d --name test-redis --network host redis:7.0-alpine redis-server --bind 127.0.0.1 &
           redis_pid=$!
           python -m pip install -q uv==0.12.7
-          uv pip install --system -r backend/requirements.txt -r tests/integration/requirements.txt
+          uv pip install --system ruff==0.15.21 -r backend/requirements.txt -r tests/integration/requirements.txt
           wait "$redis_pid"
           timeout 10 bash -c 'until docker exec test-redis redis-cli ping | grep -qx PONG; do sleep 0.2; done'
+      - name: Check Python lint and formatting
+        run: |
+          ruff check backend/ scripts/
+          ruff format --check backend/ scripts/
       - name: Run real Redis tests alongside the other unit tests
         working-directory: tests/unit
         env:
