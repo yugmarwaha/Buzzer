@@ -106,7 +106,8 @@ Starlette's `Mount` strips the prefix and breaks socket.io's path matching.
 - **SYNC_STATE rebuilds the current screen** (page reload/reconnect): `_host_sync_payload` and
   `_player_sync_extras` add answered count, results, and game-over data using the same
   `_host_results_payload` / `_player_results_payload` / `_host_game_over_payload` /
-  `_player_game_over_payload` builders as the live broadcasts — change a payload there, not inline.
+  `_personal_recap` builders as the live broadcasts. The live game-over reads all scores
+  through `room_recap` and reuses the image map. Reconnects fetch only that player's scores.
   A PLAYER `join_room` on a COMPLETED room returns the game-over summary to players who took part
   (no rooms joined, and no `authorise_player` re-check: a deactivated roster entry still gets its
   own summary, nobody else's); anyone else still gets the "not accepting players" error.

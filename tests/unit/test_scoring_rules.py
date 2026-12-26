@@ -199,3 +199,42 @@ async def test_failed_commit_undoes_whole_batch():
     for uid in users:
         assert (await state.get_player(redis, SESSION, uid))["score"] == 0
     assert await state.get_answer_dist(redis, SESSION, QID) == {}
+
+
+async def test_room_recap_queries_once_and_keeps_each_answer_private(monkeypatch):
+    question = _q("multiple_choice", {"answer_points": [0, 100]})
+    question.question_id = QID
+    question.order_index = 0
+    question.asked_at = object()
+    question.prompt = "Pick one"
+    reads = []
+
+    async def snapshot(db, session):
+        reads.append("snapshot")
+        return [question]
+
+    async def execute(stmt):
+        reads.append("scores")
+        scores = [
+            SimpleNamespace(
+                user_id=uid,
+                question_id=QID,
+                answer_data={"selectedIndex": i},
+                points_awarded=i * 100,
+                is_correct=bool(i),
+                answer_time_ms=10,
+            )
+            for i, uid in enumerate(("a", "b"))
+        ]
+        return SimpleNamespace(scalars=lambda: scores)
+
+    monkeypatch.setattr(game_service, "load_snapshot", snapshot)
+    recap = await game_service.room_recap(
+        SimpleNamespace(execute=execute), SimpleNamespace(id=SESSION)
+    )
+    assert recap("a")[0]["playerAnswer"] == {"selectedIndex": 0}
+    assert recap("b")[0]["playerAnswer"] == {"selectedIndex": 1}
+    assert recap("absent")[0]["playerAnswer"] is None
+    assert recap("absent")[0]["pointsAwarded"] == 0
+    assert "played" not in recap("a")[0] and "orderIndex" not in recap("a")[0]
+    assert reads == ["snapshot", "scores"]

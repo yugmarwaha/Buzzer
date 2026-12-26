@@ -862,6 +862,10 @@ async def get_player_question_rows(
         .scalars()
         .all()
     }
+    return _player_rows(snapshot, scores)
+
+
+def _player_rows(snapshot, scores, *, recap=False) -> list[dict]:
     rows = []
     for q in snapshot:
         score = scores.get(q.question_id)
@@ -882,7 +886,26 @@ async def get_player_question_rows(
                 "answerReveal": answer_reveal(q),
             }
         )
+    if recap:
+        for row in rows:
+            del row["orderIndex"], row["played"]
     return rows
+
+
+async def room_recap(db: AsyncSession, session: GameSession):
+    """Load a room once. Build one private recap at a time, including nonresponders."""
+    snapshot = await load_snapshot(db, session)
+    scores: dict[str, dict[int, SessionScore]] = {}
+    result = await db.execute(
+        select(SessionScore).where(SessionScore.session_id == session.id)
+    )
+    for score in result.scalars():
+        scores.setdefault(score.user_id, {})[score.question_id] = score
+
+    def for_player(user_id: str) -> list[dict]:
+        return _player_rows(snapshot, scores.get(user_id, {}), recap=True)
+
+    return for_player
 
 
 async def get_player_question_summary(

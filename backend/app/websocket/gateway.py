@@ -275,12 +275,19 @@ async def _player_game_over_payload(
 ) -> dict:
     """One player's GAME_OVER payload: final score/rank + personal question recap."""
     summary = await game_service.get_player_question_summary(db, session_id, user_id)
+    urls = await image_service.image_urls(db, [q["config"] for q in summary])
+    return _personal_recap(
+        score, _rank_of(leaderboard, user_id), player_count, summary, urls
+    )
+
+
+def _personal_recap(score, rank, player_count, summary, urls):
     return {
         "yourFinalScore": score,
-        "yourFinalRank": _rank_of(leaderboard, user_id),
+        "yourFinalRank": rank,
         "playerCount": player_count,
         "questionSummary": summary,
-        "imageUrls": await image_service.image_urls(db, [q["config"] for q in summary]),
+        "imageUrls": urls,
     }
 
 
@@ -1458,28 +1465,24 @@ async def _on_host_advance_impl(sid: str, data: dict) -> None:
                 leaderboard = await game_service.get_leaderboard(db, session_id)
                 players = await state.get_all_players(redis, session_id)
 
-                # Anonymous score list + per-question summary to the host
-                await sio.emit(
-                    E.GAME_OVER,
-                    await _host_game_over_payload(
-                        db, session_id, leaderboard, len(players)
-                    ),
-                    to=_host_room(room_code),
+                host_payload = await _host_game_over_payload(
+                    db, session_id, leaderboard, len(players)
                 )
+                await sio.emit(E.GAME_OVER, host_payload, to=_host_room(room_code))
 
-                # Per-player GAME_OVER with their personal summary
-                # Iterate Redis player list so players with 0 points aren't skipped.
+                # Image URLs are derived only from the shared question configs.
+                # Answers and scores stay in the individual user room.
+                recap = await game_service.room_recap(db, session)
                 for player in players:
                     uid = player["user_id"]
                     await sio.emit(
                         E.GAME_OVER,
-                        await _player_game_over_payload(
-                            db,
-                            session_id,
-                            uid,
+                        _personal_recap(
                             player.get("score", 0),
-                            leaderboard,
+                            _rank_of(leaderboard, uid),
                             len(players),
+                            recap(uid),
+                            host_payload["imageUrls"],
                         ),
                         to=_user_room(uid),
                     )

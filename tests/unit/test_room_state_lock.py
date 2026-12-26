@@ -349,10 +349,10 @@ async def test_final_advance_persists_completed_before_game_over(monkeypatch):
         return []
 
     async def host_go(db, sid, lb, n):
-        return {"scores": []}
+        return {"scores": [], "imageUrls": {}}
 
-    async def player_go(db, sid, uid, score, lb, n):
-        return {"yourFinalScore": score}
+    async def recap(db, session):
+        return lambda uid: []
 
     db = SimpleNamespace()
 
@@ -366,7 +366,7 @@ async def test_final_advance_persists_completed_before_game_over(monkeypatch):
     monkeypatch.setattr(game_service, "complete_game", complete_game)
     monkeypatch.setattr(game_service, "get_leaderboard", empty_leaderboard)
     monkeypatch.setattr(gw, "_host_game_over_payload", host_go)
-    monkeypatch.setattr(gw, "_player_game_over_payload", player_go)
+    monkeypatch.setattr(game_service, "room_recap", recap)
     monkeypatch.setitem(
         gw._sid_ctx,
         "host-sid",
