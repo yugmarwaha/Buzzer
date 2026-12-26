@@ -53,8 +53,7 @@ def t7(base_url, admin_token, t4_users):
         "player": player["token"],
         "created": created,
     }
-    for gid in created:
-        cleanup_test_quiz(gid)
+    cleanup_test_quiz(*created)
 
 
 def pin(target=(3, -2), grading="ACCURACY", points=5.0, **over) -> dict:

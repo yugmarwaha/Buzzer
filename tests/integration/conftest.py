@@ -293,24 +293,12 @@ def _compose_cmd() -> list[str]:
     return shlex.split(os.environ.get("BUZZER_TEST_COMPOSE", "docker compose"))
 
 
-def cleanup_test_quiz(game_id: int) -> None:
-    """Remove a test quiz with everything it created, in MySQL and Redis."""
-    result = subprocess.run(
-        _compose_cmd()
-        + [
-            "exec",
-            "-T",
-            "backend",
-            "python",
-            "-m",
-            "scripts.cleanup_test_quiz",
-            "--game-id",
-            str(game_id),
-        ],
-        cwd=_REPO_ROOT,
-        capture_output=True,
-        text=True,
-    )
+def cleanup_test_quiz(*game_ids: int) -> None:
+    """Use one backend process per teardown, checking each quiz's course."""
+    if not game_ids:
+        return
+    args = [arg for gid in game_ids for arg in ("--game-id", str(gid))]
+    result = run_backend_script("scripts.cleanup_test_quiz", *args)
     assert result.returncode == 0, (
         f"cleanup_test_quiz failed ({result.returncode}): {result.stdout}{result.stderr}"
     )

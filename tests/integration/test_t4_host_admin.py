@@ -244,8 +244,7 @@ def t4(base_url, admin_token, t4_users):
         "created": created,
     }
     yield ctx
-    for gid in created:
-        cleanup_test_quiz(gid)
+    cleanup_test_quiz(*created)
 
 
 def mc(prompt: str, points: float = 1.0) -> dict:

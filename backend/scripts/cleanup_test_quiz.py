@@ -1,4 +1,4 @@
-"""Test-only: remove one integration-test quiz and everything it created.
+"""Test-only: remove integration-test quizzes and their data.
 
 The app deliberately has no whole-quiz delete (results must survive), so the integration
 test teardown uses this script instead of an HTTP route (docs/design-host-admin.md §9):
@@ -6,7 +6,7 @@ test teardown uses this script instead of an HTTP route (docs/design-host-admin.
     docker compose exec -T backend python -m scripts.cleanup_test_quiz --game-id 42
     docker compose exec -T backend python -m scripts.cleanup_test_quiz --image-id 7 --image-id 8
 
-With `--game-id` it removes the quiz's Redis room state, scores, snapshots, sessions,
+With `--game-id` (repeatable) it removes the quiz's Redis room state, scores, snapshots, sessions,
 questions, legacy grants, and the quiz itself — and nothing else (courses, rosters, access,
 users stay until `--sweep`).
 It refuses to run outside development / stress-test mode, and refuses any quiz whose
@@ -78,7 +78,7 @@ def is_test_user(user: User) -> bool:
 
 
 async def cleanup(
-    game_id: int | None, image_ids: list[int], sweep: bool = False
+    game_ids: list[int], image_ids: list[int], sweep: bool = False
 ) -> int:
     if not settings.is_development:
         print("Refusing: only runs in development mode.")
@@ -89,7 +89,7 @@ async def cleanup(
         async with AsyncSession(engine) as db:
             if sweep:
                 return await _sweep(db)
-            if game_id is not None:
+            for game_id in game_ids:
                 code = await _cleanup_game(db, game_id)
                 if code:
                     return code
@@ -244,13 +244,13 @@ async def _user_has_links(db: AsyncSession, user_id: str) -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--game-id", type=int)
+    parser.add_argument("--game-id", type=int, action="append", default=[])
     parser.add_argument("--image-id", type=int, action="append", default=[])
     parser.add_argument("--sweep", action="store_true")
     args = parser.parse_args()
-    if args.sweep and (args.game_id is not None or args.image_id):
+    if args.sweep and (args.game_id or args.image_id):
         parser.error("--sweep takes no other options")
-    if not args.sweep and args.game_id is None and not args.image_id:
+    if not args.sweep and not args.game_id and not args.image_id:
         parser.error("give --game-id, --image-id, --sweep, or both ids")
     return asyncio.run(cleanup(args.game_id, args.image_id, args.sweep))
 
