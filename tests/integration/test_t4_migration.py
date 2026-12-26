@@ -64,6 +64,10 @@ class Scratch:
         return flags
 
     def backend(self, *cmd: str, **env) -> subprocess.CompletedProcess:
+        if hosted_stack() and (cmd[0] == "alembic" or cmd[:3] == ("python", "-m", "scripts.plan_game_courses")):
+            from .engine.migration_cli import run
+
+            return run(cmd, {"DATABASE_URL": self.url, "GAME_COURSE_MAP_PATH": self.map, **env})
         return _run(["exec", "-T", *self.env(**env), "backend", *cmd])
 
     def alembic(self, *args: str, **env) -> subprocess.CompletedProcess:
