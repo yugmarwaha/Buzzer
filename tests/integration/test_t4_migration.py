@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import subprocess
 import uuid
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -51,7 +52,8 @@ class Scratch:
         self.report = f"/tmp/{self.name}.report.txt"  # written next to a new map
         base_url = _run(["exec", "-T", "backend", "printenv", "DATABASE_URL"]).stdout.strip()
         assert base_url, "backend has no DATABASE_URL"
-        self.url = base_url.rsplit("/", 1)[0] + "/" + self.name
+        # Replace only the schema, preserving socket paths and other connection options.
+        self.url = urlsplit(base_url)._replace(path="/" + self.name).geturl()
         root_sql(f"CREATE DATABASE {self.name}")
         root_sql(f"GRANT ALL PRIVILEGES ON {self.name}.* TO 'app_user'@'%'")
 

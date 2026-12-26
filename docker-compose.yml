@@ -29,6 +29,7 @@ services:
       - APP_ENV=development
     volumes:
       - ./backend:/app
+      - mysql_socket:/var/run/mysqld:ro
       - ./logs:/app/logs
     depends_on:
       mysql:
@@ -50,10 +51,11 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     volumes:
       - mysql_data:/var/lib/mysql
+      - mysql_socket:/var/run/mysqld
     networks:
       - buzzer_network
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "app_user", "-p${MYSQL_PASSWORD}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "app_user", "-p${MYSQL_PASSWORD}"]
       interval: 10s
       timeout: 5s
       retries: 15
@@ -72,6 +74,7 @@ services:
 
 volumes:
   mysql_data:
+  mysql_socket:
 
 networks:
   buzzer_network:

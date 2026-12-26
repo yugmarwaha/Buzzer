@@ -15,6 +15,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    volumes:
+      - mysql_socket:/var/run/mysqld:ro
     env_file:
       - .env
     environment:
@@ -41,6 +43,8 @@ services:
 
   mysql:
     image: mysql:8.0
+    volumes:
+      - mysql_socket:/var/run/mysqld
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: buzzer
@@ -62,3 +66,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+volumes:
+  mysql_socket:
