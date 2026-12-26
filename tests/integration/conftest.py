@@ -166,7 +166,19 @@ def docker_stack(base_url: str):
     (leftovers of a crashed run) and at the end, so only real data stays
     (`scripts.cleanup_test_quiz --sweep`).
     """
-    already_running = _is_healthy(base_url)
+    if hosted_stack():
+        # Collect tests and import cleanup helpers while the server starts.
+        # Never fall back to a different Compose stack on CI.
+        from scripts.cleanup_test_quiz import cleanup  # noqa: F401
+
+        deadline = time.monotonic() + 30
+        while not _is_healthy(base_url):
+            if time.monotonic() >= deadline:
+                pytest.fail(f"Hosted backend did not start at {base_url}")
+            time.sleep(0.1)
+        already_running = True
+    else:
+        already_running = _is_healthy(base_url)
 
     if not already_running:
         logger.info("Stack not detected — running docker compose up --build")

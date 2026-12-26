@@ -84,13 +84,22 @@ docker stop buzzer-test-redis
 
 CI runs the unit tests with a real Redis on every merge request (`.gitlab-ci.yml`) and pull
 request (`.github/workflows/ci.yml`). GitHub Actions runs lint, three frontend type checks,
-unit tests and all integration tests in parallel. Each integration runner uses its own
-Compose stack with `docker-compose.ci.yml`. MySQL data lives in memory and is discarded
-when the container stops. Keep this override out of development stacks.
+unit tests and all integration tests in parallel. Each disposable Ubuntu runner
+starts its own MySQL service, Redis container and backend. Migration tests create
+independent scratch databases while the backend starts. The hosted runner scripts
+are CI-only. Use the isolated Compose instructions above for local development.
 
-To reproduce one integration job on an isolated test stack, append `--shard 2/10`
-to the integration pytest command for the second of ten jobs. Each job takes every
-tenth test in collection order. Omit the flag to run the full suite locally.
+Each integration job splits the migration and live suites separately. To reproduce
+the second of ten jobs on the local test stack, run both commands from the repo root.
+Use the full suite command above to run all cases without sharding.
+
+```bash
+python -m pytest tests/integration/test_t4_migration.py --base-url "$BASE_URL" --shard 2/10
+python -m pytest tests/integration/ --ignore=tests/integration/test_t4_migration.py --base-url "$BASE_URL" --shard 2/10
+```
+
+The scheduler spreads tests with real timers across runners. Race repetitions
+appear individually in pytest output. Assignments can change as tests are added.
 
 ### Load test
 
