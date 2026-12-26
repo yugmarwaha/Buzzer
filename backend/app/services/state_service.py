@@ -506,10 +506,15 @@ async def get_current_question(redis: Redis, session_id: str) -> dict | None:
 # ---------------------------------------------------------------------------
 
 
-async def answer_window(redis: Redis, code: str, session_id: str):
+async def answer_window(
+    redis: Redis, code: str, session_id: str
+) -> tuple[dict | None, dict | None]:
     """Read the phase and current question in the same Redis snapshot."""
     room, question = await redis.mget([_room_key(code), _question_key(session_id)])
-    return json.loads(room) if room else None, json.loads(question) if question else None
+    return (
+        json.loads(room) if room else None,
+        json.loads(question) if question else None,
+    )
 
 
 async def claim_answers(
