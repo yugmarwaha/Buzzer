@@ -24,7 +24,7 @@ import httpx
 import pytest
 from PIL import Image
 
-from .conftest import _REPO_ROOT, create_guest_tokens, run_backend_script
+from .conftest import _REPO_ROOT, create_guest_tokens, cleanup_test_images
 from .engine.socket_client import TestSocketClient as SocketClient
 from .test_t4_host_admin import (  # noqa: F401  (t4 is a fixture)
     EV,
@@ -52,9 +52,7 @@ def t8(t4):  # noqa: F811
     yield t4
     ids = sql(f"SELECT id FROM images WHERE course_id IN ({t4['c1']}, {t4['c2']})").split()
     if ids:
-        args = [a for i in ids for a in ("--image-id", i)]
-        result = run_backend_script("scripts.cleanup_test_quiz", *args)
-        assert result.returncode == 0, result.stdout + result.stderr
+        cleanup_test_images(ids)
 
 
 def img(fmt: str = "PNG", size=(8, 8), color: str = "red", **kw) -> bytes:

@@ -84,9 +84,33 @@ def pytest_collection_modifyitems(config, items):
     if not 1 <= index <= count:
         raise pytest.UsageError("Expected 1 <= INDEX <= COUNT")
 
-    # Interleave tests so the expensive migration cases span all runners.
-    selected = items[index - 1::count]
-    deselected = [item for i, item in enumerate(items) if i % count != index - 1]
+    # Distribute tests that deliberately wait for timers/absent events.
+    # Estimates affect placement only. Keep fixture order within each shard.
+    waits = {
+        "test_closing_one_of_two_host_sockets_is_not_a_disconnect": 4,
+        "test_rejoin_room_keeps_the_claimed_role": 3,
+        "test_start_after_end_writes_nothing": 2,
+        "test_end_in_progress_room_keeps_answers": 2,
+        "test_cleanup_removes_quiz_and_redis_but_keeps_course_and_users": 2,
+        "test_end_racing_fresh_answer_and_advance": 1.5,
+        "test_host_disconnect_timer_ends_room": 1,
+        "test_rooms_tab_answered_count": 1,
+        "test_start_game_racing_end_of_lobby_room": 1,
+    }
+
+    def weight(item):
+        if "timer_expiry" in item.name:
+            return 2.5
+        return waits.get(item.originalname, 0) + 0.25
+
+    loads = [0.0] * count
+    assignment = {}
+    for item in sorted(items, key=weight, reverse=True):
+        slot = min(range(count), key=loads.__getitem__)
+        assignment[item] = slot
+        loads[slot] += weight(item)
+    selected = [item for item in items if assignment[item] == index - 1]
+    deselected = [item for item in items if assignment[item] != index - 1]
     config.hook.pytest_deselected(items=deselected)
     items[:] = selected
 
@@ -305,13 +329,7 @@ def cleanup_test_quiz(*game_ids: int) -> None:
     if not game_ids:
         return
     if hosted_stack():
-        # The runner shares the backend environment. A dedicated thread owns
-        # the event loop even when an async test calls cleanup directly.
-        from concurrent.futures import ThreadPoolExecutor
-        from scripts.cleanup_test_quiz import cleanup
-
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            assert pool.submit(asyncio.run, cleanup(list(game_ids), [])).result() == 0
+        _hosted_cleanup(game_ids=list(game_ids))
         return
     args = [arg for gid in game_ids for arg in ("--game-id", str(gid))]
     result = run_backend_script("scripts.cleanup_test_quiz", *args)
@@ -320,8 +338,32 @@ def cleanup_test_quiz(*game_ids: int) -> None:
     )
 
 
+def _hosted_cleanup(*, game_ids=None, image_ids=None, sweep=False):
+    # Same cleanup and safety checks as the CLI, without re-importing the
+    # backend per fixture. Async tests already have a running loop.
+    from concurrent.futures import ThreadPoolExecutor
+    from scripts.cleanup_test_quiz import cleanup
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        task = cleanup(game_ids or [], image_ids or [], sweep)
+        code = pool.submit(asyncio.run, task).result()
+        assert code == 0, f"cleanup failed ({code})"
+
+
+def cleanup_test_images(image_ids):
+    if hosted_stack():
+        _hosted_cleanup(image_ids=[int(i) for i in image_ids])
+        return
+    args = [a for i in image_ids for a in ("--image-id", i)]
+    result = run_backend_script("scripts.cleanup_test_quiz", *args)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def sweep_test_data() -> None:
     """Remove every course and user the suite creates, in MySQL and Redis."""
+    if hosted_stack():
+        _hosted_cleanup(sweep=True)
+        return
     result = run_backend_script("scripts.cleanup_test_quiz", "--sweep")
     assert result.returncode == 0, (
         f"cleanup_test_quiz --sweep failed ({result.returncode}): "

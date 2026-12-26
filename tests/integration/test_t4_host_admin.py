@@ -719,55 +719,55 @@ async def test_end_in_progress_room_keeps_answers(t4):
     assert end(t4, t4["admin"], sid).status_code == 409
 
 
-async def test_end_racing_fresh_answer_and_advance(t4):
+@pytest.mark.parametrize("attempt", range(5))
+async def test_end_racing_fresh_answer_and_advance(t4, attempt):
     """End an IN_PROGRESS room while a fresh answer and a host_advance are in flight. Each
     run: the answer is either acknowledged (and scored, before the end) or refused with an
     error (and not scored); the session ends ABANDONED with no Redis state left behind."""
     base, a = t4["base"], t4["a"]
-    for _ in range(5):
-        gid, _ = mk_quiz(t4, a, t4["c1"], prompts=("R1", "R2"))
-        code, sid = start_room(t4, a, gid)
-        host = await join(base, a, code, "HOST", "host")
-        player = await join(base, t4["player"], code, "PLAYER", "player")
-        racer = await join(base, t4["player2"], code, "PLAYER", "player2")
+    gid, _ = mk_quiz(t4, a, t4["c1"], prompts=("R1", "R2"))
+    code, sid = start_room(t4, a, gid)
+    host = await join(base, a, code, "HOST", "host")
+    player = await join(base, t4["player"], code, "PLAYER", "player")
+    racer = await join(base, t4["player2"], code, "PLAYER", "player2")
+    try:
+        qid = await ask_and_answer(host, player)  # one answer → end abandons
+        await racer.wait_for("new_question", EV)
+        async with httpx.AsyncClient(base_url=base, headers=H(a), timeout=T) as client:
+            resp, _, _ = await asyncio.gather(
+                client.post(f"/api/host/sessions/{sid}/end"),
+                racer.emit(
+                    "submit_answer",
+                    {"question_id": qid, "answer_data": {"selectedIndex": 0}},
+                ),
+                host.emit("host_advance", {}),
+            )
+        assert resp.status_code == 200 and resp.json() == {"outcome": "abandoned"}, resp.text
+        for c in (host, player, racer):
+            await c.wait_for("game_abandoned", EV)
+        # Acknowledged (scored before the end), refused with an error, or — once the
+        # room's sockets are detached — no reply at all. Never scored after the end.
         try:
-            qid = await ask_and_answer(host, player)  # one answer → end abandons
-            await racer.wait_for("new_question", EV)
-            async with httpx.AsyncClient(base_url=base, headers=H(a), timeout=T) as client:
-                resp, _, _ = await asyncio.gather(
-                    client.post(f"/api/host/sessions/{sid}/end"),
-                    racer.emit(
-                        "submit_answer",
-                        {"question_id": qid, "answer_data": {"selectedIndex": 0}},
-                    ),
-                    host.emit("host_advance", {}),
-                )
-            assert resp.status_code == 200 and resp.json() == {"outcome": "abandoned"}, resp.text
-            for c in (host, player, racer):
-                await c.wait_for("game_abandoned", EV)
-            # Acknowledged (scored before the end), refused with an error, or — once the
-            # room's sockets are detached — no reply at all. Never scored after the end.
-            try:
-                ev, payload = await next_of(racer, ("error", "answer_received"), 2.0)
-            except asyncio.TimeoutError:
-                ev, payload = "no reply", {}
-            if ev == "answer_received":
-                assert not payload.get("alreadyAnswered")
-                assert score_count(sid) == 2  # accepted before the end, and kept
-            elif ev == "error":
-                assert score_count(sid) == 1  # refused: no score written
-            else:
-                # No ack: the answer may have committed just before the end detached the
-                # socket (the ack emit then goes nowhere), or not at all. Either is fine.
-                assert score_count(sid) in (1, 2)
-            expected_scores = score_count(sid)
-        finally:
-            for c in (host, player, racer):
-                await c.disconnect()
-        assert sql(f"SELECT status FROM game_sessions WHERE id='{sid}'") == "ABANDONED"
-        assert not await eventually(lambda: room_key_exists(code) or session_keys(sid), 1.0)
-        await asyncio.sleep(0.5)
-        assert score_count(sid) == expected_scores <= 2  # nothing trickles in afterwards
+            ev, payload = await next_of(racer, ("error", "answer_received"), 2.0)
+        except asyncio.TimeoutError:
+            ev, payload = "no reply", {}
+        if ev == "answer_received":
+            assert not payload.get("alreadyAnswered")
+            assert score_count(sid) == 2  # accepted before the end, and kept
+        elif ev == "error":
+            assert score_count(sid) == 1  # refused: no score written
+        else:
+            # No ack: the answer may have committed just before the end detached the
+            # socket (the ack emit then goes nowhere), or not at all. Either is fine.
+            assert score_count(sid) in (1, 2)
+        expected_scores = score_count(sid)
+    finally:
+        for c in (host, player, racer):
+            await c.disconnect()
+    assert sql(f"SELECT status FROM game_sessions WHERE id='{sid}'") == "ABANDONED"
+    assert not await eventually(lambda: room_key_exists(code) or session_keys(sid), 1.0)
+    await asyncio.sleep(0.5)
+    assert score_count(sid) == expected_scores <= 2  # nothing trickles in afterwards
 
 
 @pytest.mark.parametrize("with_answer", [True, False], ids=["answers", "empty"])
@@ -922,30 +922,30 @@ async def test_start_after_end_writes_nothing(t4):
     assert sql(f"SELECT COUNT(*) FROM game_sessions WHERE id='{sid}'") == "0"
 
 
-async def test_start_game_racing_end_of_lobby_room(t4):
+@pytest.mark.parametrize("attempt", range(5))
+async def test_start_game_racing_end_of_lobby_room(t4, attempt):
     """start_game (first host_advance) and the end of a LOBBY room race. Whichever wins,
     the empty room is removed, players and host get game_abandoned, and the room key is
     never recreated."""
     base, a = t4["base"], t4["a"]
-    for _ in range(5):
-        gid, _ = mk_quiz(t4, a, t4["c1"])
-        code, sid = start_room(t4, a, gid)
-        host = await join(base, a, code, "HOST", "host")
-        player = await join(base, t4["player"], code, "PLAYER", "player")
-        try:
-            async with httpx.AsyncClient(base_url=base, headers=H(a), timeout=T) as client:
-                resp, _ = await asyncio.gather(
-                    client.post(f"/api/host/sessions/{sid}/end"),
-                    host.emit("host_advance", {}),
-                )
-            assert resp.status_code == 200 and resp.json() == {"outcome": "removed"}, resp.text
-            await host.wait_for("game_abandoned", EV)
-            await player.wait_for("game_abandoned", EV)
-        finally:
-            await host.disconnect()
-            await player.disconnect()
-        assert sql(f"SELECT COUNT(*) FROM game_sessions WHERE id='{sid}'") == "0"
-        assert not await eventually(lambda: room_key_exists(code) or session_keys(sid), 1.0)
+    gid, _ = mk_quiz(t4, a, t4["c1"])
+    code, sid = start_room(t4, a, gid)
+    host = await join(base, a, code, "HOST", "host")
+    player = await join(base, t4["player"], code, "PLAYER", "player")
+    try:
+        async with httpx.AsyncClient(base_url=base, headers=H(a), timeout=T) as client:
+            resp, _ = await asyncio.gather(
+                client.post(f"/api/host/sessions/{sid}/end"),
+                host.emit("host_advance", {}),
+            )
+        assert resp.status_code == 200 and resp.json() == {"outcome": "removed"}, resp.text
+        await host.wait_for("game_abandoned", EV)
+        await player.wait_for("game_abandoned", EV)
+    finally:
+        await host.disconnect()
+        await player.disconnect()
+    assert sql(f"SELECT COUNT(*) FROM game_sessions WHERE id='{sid}'") == "0"
+    assert not await eventually(lambda: room_key_exists(code) or session_keys(sid), 1.0)
 
 
 # ---------------------------------------------------------------------------
