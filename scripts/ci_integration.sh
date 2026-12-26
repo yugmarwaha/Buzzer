@@ -19,7 +19,7 @@ GRANT ALL PRIVILEGES ON buzzer.* TO 'app_user'@'%';
 SQL
 ) &
 mysql_pid=$!
-docker run -d --name test-redis -p 127.0.0.1:6379:6379 redis:7.0-alpine &
+docker run -d --name test-redis --network host redis:7.0-alpine redis-server --bind 127.0.0.1 &
 redis_pid=$!
 python -m pip install -q uv==0.12.7
 uv pip install --system -r backend/requirements.txt -r tests/integration/requirements.txt
