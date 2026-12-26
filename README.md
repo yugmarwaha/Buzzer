@@ -1,6 +1,9 @@
-# Buzzer
+![Buzzer — live classroom quiz results on the instructor screen and a student's phone](docs/screenshots/buzzer-social.png)
 
-A real-time classroom quiz app. The instructor projects a question, students answer on their phones, and the class sees the results. Students can join as guests with a room code or QR code.
+Instructors project a quiz and see results in real time. Students can join as guests with a room code or QR code and answer on their phones.
+
+<details>
+<summary>See a live question on the instructor screen and student phone</summary>
 
 <table>
 <tr><th width="77%">Instructor screen</th><th width="23%">Student phone</th></tr>
@@ -8,11 +11,9 @@ A real-time classroom quiz app. The instructor projects a question, students ans
 <td><img src="docs/screenshots/question.png" alt="Host showing a data structures question with four of six answers received"></td>
 <td><img src="docs/screenshots/player.png" alt="Student choosing among four answers on a phone"></td>
 </tr>
-<tr>
-<td><img src="docs/screenshots/results.png" alt="Class results with four correct answers and a 100 percent response rate"></td>
-<td><img src="docs/screenshots/feedback.png" alt="Student feedback showing a correct answer and 100 points"></td>
-</tr>
 </table>
+
+</details>
 
 <details>
 <summary>Quiz library and course administration</summary>
