@@ -86,16 +86,17 @@ CI runs the unit tests with a real Redis on every merge request (`.gitlab-ci.yml
 request (`.github/workflows/ci.yml`). GitHub Actions runs lint, three frontend type checks,
 unit tests and all integration tests in parallel. Each disposable Ubuntu runner
 starts its own MySQL service, Redis container and backend. Migration tests create
-independent scratch databases while the backend starts. The hosted runner scripts
+independent scratch databases while the backend starts. Each migration command runs
+in a fresh child process with third-party libraries preloaded. The hosted runner scripts
 are CI-only. Use the isolated Compose instructions above for local development.
 
 Each integration job splits the migration and live suites separately. To reproduce
-the second of ten jobs on the local test stack, run both commands from the repo root.
+the second of eight jobs on the local test stack, run both commands from the repo root.
 Use the full suite command above to run all cases without sharding.
 
 ```bash
-python -m pytest tests/integration/test_t4_migration.py --base-url "$BASE_URL" --shard 2/10
-python -m pytest tests/integration/ --ignore=tests/integration/test_t4_migration.py --base-url "$BASE_URL" --shard 2/10
+python -m pytest tests/integration/test_t4_migration.py --base-url "$BASE_URL" --shard 2/8
+python -m pytest tests/integration/ --ignore=tests/integration/test_t4_migration.py --base-url "$BASE_URL" --shard 2/8
 ```
 
 The scheduler spreads tests with real timers across runners. Race repetitions
