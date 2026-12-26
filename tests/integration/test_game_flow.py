@@ -19,10 +19,9 @@ import httpx
 import pytest
 
 from .conftest import create_guest_tokens, create_questions, create_room
-from .engine.orchestrator import run_game, run_game_with_timer_expiry
-from .engine.scoring import compute_expected_summary, compute_player_score
+from .engine.orchestrator import run_game
+from .engine.scoring import compute_expected_summary
 from .scenarios import collect_all_scenarios
-from .scenarios.edge_cases import EdgeScenario
 
 
 # ---------------------------------------------------------------------------
@@ -38,10 +37,6 @@ async def test_game_scenario(scenario, game_setup, base_url, admin_token, fast_m
     """
     Run one complete game scenario and verify all player outcomes.
     """
-    # Skip timer-expiry scenarios unless --fast is active
-    if isinstance(scenario, EdgeScenario) and scenario.requires_fast and not fast_mode:
-        pytest.skip(f"Scenario '{scenario.name}' requires --fast (short timers)")
-
     course_id = game_setup["course_id"]
     game_id = game_setup["game_id"]
 
@@ -53,24 +48,7 @@ async def test_game_scenario(scenario, game_setup, base_url, admin_token, fast_m
     player_tokens = create_guest_tokens(base_url, room_code, len(scenario.player_scripts))
 
     # ── Run the game ─────────────────────────────────────────────────────────
-    timer_expiry = isinstance(scenario, EdgeScenario) and scenario.uses_timer_expiry
-    if timer_expiry:
-        payloads = await run_game_with_timer_expiry(
-            base_url=base_url,
-            host_token=admin_token,
-            player_tokens=player_tokens,
-            room_code=room_code,
-            scenario=scenario,
-            timer_seconds=2,
-        )
-    else:
-        payloads = await run_game(
-            base_url=base_url,
-            host_token=admin_token,
-            player_tokens=player_tokens,
-            room_code=room_code,
-            scenario=scenario,
-        )
+    payloads = await run_game(base_url, admin_token, player_tokens, room_code, scenario)
 
     # ── Assert outcomes ───────────────────────────────────────────────────────
     assert len(payloads) == len(scenario.player_scripts), (
@@ -80,10 +58,6 @@ async def test_game_scenario(scenario, game_setup, base_url, admin_token, fast_m
 
     for player_idx, payload in enumerate(payloads):
         _assert_player_outcome(scenario, player_idx, payload)
-
-    # ── Verify relative ranking order across players ──────────────────────────
-    if len(payloads) > 1:
-        _assert_ranking_order(scenario, payloads)
 
     # ── Verify session is marked COMPLETED in MySQL ───────────────────────────
     r = httpx.get(
@@ -108,7 +82,7 @@ def _assert_player_outcome(scenario, player_idx: int, payload: dict):
     label = f"Player {player_idx} in scenario '{scenario.name}'"
 
     # ── Final score ───────────────────────────────────────────────────────────
-    expected_score = compute_player_score(scenario, player_idx)
+    expected_score = scenario.expected_scores[player_idx]
     actual_score = payload.get("yourFinalScore", -1)
     assert actual_score == expected_score, (
         f"{label}: expected final score {expected_score}, got {actual_score}"
@@ -158,12 +132,10 @@ def _assert_player_outcome(scenario, player_idx: int, payload: dict):
         )
         _assert_reveal_content(q_label, q_spec, reveal, expected_reveal)
 
-    # ── Rank is a positive integer within plausible range ─────────────────────
-    rank = payload.get("yourFinalRank", 0)
-    n_players = payload.get("playerCount", 0)
-    assert 1 <= rank <= max(n_players, 1), (
-        f"{label}: rank {rank} out of range [1, {n_players}]"
-    )
+    # Competition ranking gives tied players the same rank, including zero scores.
+    assert payload["playerCount"] == len(scenario.player_scripts)
+    expected_rank = 1 + sum(score > expected_score for score in scenario.expected_scores)
+    assert payload["yourFinalRank"] == expected_rank, label
 
 
 def _assert_answer_matches(label: str, submitted: dict, actual: dict):
@@ -183,35 +155,6 @@ def _assert_answer_matches(label: str, submitted: dict, actual: dict):
             f"{label}: stored text {actual.get('text')!r} "
             f"≠ submitted {submitted['text']!r}"
         )
-
-
-def _assert_ranking_order(scenario, payloads: list[dict]):
-    """
-    For every pair of players with strictly different expected scores, assert
-    that the higher-scoring player received a strictly lower (better) rank number.
-    Tied scores carry no rank constraint — SQL ORDER BY is stable but the
-    tiebreak order is unspecified.
-    """
-    expected_scores = [compute_player_score(scenario, i) for i in range(len(payloads))]
-    ranks = [p.get("yourFinalRank", 0) for p in payloads]
-
-    for i in range(len(payloads)):
-        for j in range(i + 1, len(payloads)):
-            score_i, score_j = expected_scores[i], expected_scores[j]
-            rank_i, rank_j = ranks[i], ranks[j]
-            if score_i > score_j:
-                assert rank_i < rank_j, (
-                    f"Player {i} (score={score_i}) should rank better than "
-                    f"Player {j} (score={score_j}), "
-                    f"but got ranks {rank_i} vs {rank_j}"
-                )
-            elif score_i < score_j:
-                assert rank_i > rank_j, (
-                    f"Player {i} (score={score_i}) should rank worse than "
-                    f"Player {j} (score={score_j}), "
-                    f"but got ranks {rank_i} vs {rank_j}"
-                )
-            # equal scores: no constraint
 
 
 def _assert_reveal_content(label: str, q_spec, actual_reveal: dict, expected_reveal: dict):

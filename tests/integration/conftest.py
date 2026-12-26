@@ -10,9 +10,8 @@ run from the repo root and `docker compose down` is called on teardown.
 
 --fast flag
 -----------
-Passing --fast to pytest sets time_limit_seconds=2 on every question created
-by the `game_setup` fixture.  This keeps timer-expiry edge-case tests quick.
-Without --fast those scenarios are skipped automatically.
+Timer-expiry scenarios always use two-second questions. Pass --fast to
+shorten the other game-flow questions as well.
 
 Test isolation
 --------------
@@ -65,7 +64,7 @@ def pytest_addoption(parser):
         "--fast",
         action="store_true",
         default=False,
-        help="Set time_limit_seconds=2 on all questions (enables timer-expiry tests)",
+        help="Use two-second timers for all game-flow questions",
     )
 
 

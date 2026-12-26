@@ -1,19 +1,11 @@
-"""
-Edge-case scenarios.
+"""Edge cases, including real two-second deadlines independent of --fast."""
 
-TIMER_EXPIRY_* — require --fast (time_limit_seconds=2).  The test runner
-checks the `requires_fast` flag and skips these when --fast is not set.
-"""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import replace
 
 from ..engine.scoring import GameScenario, PlayerScript, QuestionSpec
 
-
-# ---------------------------------------------------------------------------
-# Helpers re-imported for convenience
-# ---------------------------------------------------------------------------
 
 MC_ACCURACY = QuestionSpec(
     type="multiple_choice",
@@ -43,21 +35,10 @@ TF_COMPLETENESS = QuestionSpec(
 )
 
 # ---------------------------------------------------------------------------
-# Edge-case GameScenario subclass — adds requires_fast flag
-# ---------------------------------------------------------------------------
-
-@dataclass
-class EdgeScenario(GameScenario):
-    """GameScenario extended with a flag for tests that need --fast mode."""
-    requires_fast: bool = False
-    uses_timer_expiry: bool = False
-
-
-# ---------------------------------------------------------------------------
 # All-skip scenario
 # ---------------------------------------------------------------------------
 
-ALL_SKIP = EdgeScenario(
+ALL_SKIP = GameScenario(
     name="all_players_skip_all_questions",
     description="Every player skips every question. All scores should be 0.",
     questions=[MC_ACCURACY, TF_ACCURACY, TF_COMPLETENESS],
@@ -72,7 +53,7 @@ ALL_SKIP = EdgeScenario(
 # Single question, single player — minimal game
 # ---------------------------------------------------------------------------
 
-MINIMAL = EdgeScenario(
+MINIMAL = GameScenario(
     name="minimal_one_question_one_player",
     description="Smallest possible game: 1 question, 1 player, correct answer.",
     questions=[MC_ACCURACY],
@@ -84,70 +65,76 @@ MINIMAL = EdgeScenario(
 
 # ---------------------------------------------------------------------------
 # Late-join scenario: player 2 has None for early questions
-# (simulates joining after a question has already been answered)
+
 # ---------------------------------------------------------------------------
 
-LATE_JOIN = EdgeScenario(
+LATE_JOIN = GameScenario(
     name="late_joining_player",
     description=(
         "Player 1 answers all questions; player 2 misses the first question "
-        "(simulating a late join). Both should see all questions on game-over screen."
+        "(joins during results). Both should see all questions on game-over screen."
     ),
     questions=[MC_ACCURACY, TF_ACCURACY, TF_COMPLETENESS],
     player_scripts=[
-        PlayerScript(responses=[
-            {"selectedIndex": 1},   # correct
-            {"selectedValue": True}, # correct
-            {"selectedValue": False}, # any
-        ]),
-        PlayerScript(responses=[
-            None,                    # missed first question
-            {"selectedValue": True}, # correct
-            {"selectedValue": True}, # any
-        ]),
+        PlayerScript(
+            responses=[
+                {"selectedIndex": 1},  # correct
+                {"selectedValue": True},  # correct
+                {"selectedValue": False},  # any
+            ]
+        ),
+        PlayerScript(
+            join_after_questions=1,
+            responses=[
+                None,  # missed first question
+                {"selectedValue": True},  # correct
+                {"selectedValue": True},  # any
+            ],
+        ),
     ],
 )
 
 
 # ---------------------------------------------------------------------------
-# Timer-expiry scenario (requires --fast)
+# Timer-expiry scenario
 # ---------------------------------------------------------------------------
 
-TIMER_EXPIRY = EdgeScenario(
+TIMER_EXPIRY = GameScenario(
     name="timer_expiry_no_answers",
-    description=(
-        "No player answers; host waits for timer to fire. "
-        "Requires --fast (time_limit_seconds=2)."
-    ),
-    questions=[TF_ACCURACY],
+    description=("No player answers; host waits for timer to fire."),
+    questions=[replace(TF_ACCURACY, time_limit_seconds=2)],
     player_scripts=[
         PlayerScript(responses=[None]),
         PlayerScript(responses=[None]),
     ],
-    requires_fast=True,
     uses_timer_expiry=True,
 )
 
 
 # ---------------------------------------------------------------------------
-# Timer-expiry scenario WITH partial answers (requires --fast)
+# Timer-expiry scenario WITH partial answers
 # ---------------------------------------------------------------------------
 
-TIMER_EXPIRY_PARTIAL = EdgeScenario(
+TIMER_EXPIRY_PARTIAL = GameScenario(
     name="timer_expiry_partial_answers",
     description=(
         "Player 0 answers correctly before the timer fires; player 1 does not answer. "
         "Verifies that answered scores are preserved and unanswered players get 0 "
-        "when the server-side timer forces the phase end. Requires --fast."
+        "when the server-side timer forces the phase end."
     ),
-    questions=[MC_ACCURACY],
+    questions=[replace(MC_ACCURACY, time_limit_seconds=2)],
     player_scripts=[
         PlayerScript(responses=[{"selectedIndex": 1}]),  # correct before timer
-        PlayerScript(responses=[None]),                   # timer fires before this player answers
+        PlayerScript(responses=[None]),  # timer fires before this player answers
     ],
-    requires_fast=True,
     uses_timer_expiry=True,
 )
 
 
-SCENARIOS: list[EdgeScenario] = [ALL_SKIP, MINIMAL, LATE_JOIN, TIMER_EXPIRY, TIMER_EXPIRY_PARTIAL]
+SCENARIOS: list[GameScenario] = [
+    ALL_SKIP,
+    MINIMAL,
+    LATE_JOIN,
+    TIMER_EXPIRY,
+    TIMER_EXPIRY_PARTIAL,
+]

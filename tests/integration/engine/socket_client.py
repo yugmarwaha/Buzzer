@@ -23,6 +23,7 @@ _TRACKED = [
     "answer_received",
     "answer_status",
     "answer_phase_ended",
+    "question_locked",
     "player_joined",
     "player_left",
     "host_disconnected",
@@ -33,6 +34,8 @@ _TRACKED = [
 
 class TestSocketClient:
     """One authenticated socket.io connection used in integration tests."""
+
+    __test__ = False  # Socket helper imported by test modules.
 
     def __init__(self, base_url: str, token: str, label: str = ""):
         self.base_url = base_url

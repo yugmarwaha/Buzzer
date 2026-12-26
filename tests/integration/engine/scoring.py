@@ -35,6 +35,7 @@ class PlayerScript:
       dict  →  answer_data payload submitted via submit_answer
     """
     responses: list[dict | None]
+    join_after_questions: int = 0
 
 
 @dataclass
@@ -45,6 +46,7 @@ class GameScenario:
     player_scripts: list[PlayerScript]
     # Optional human-readable description shown in pytest output
     description: str = ""
+    uses_timer_expiry: bool = False
 
     # Derived fields (populated by __post_init__)
     _expected_scores: list[int] = field(default_factory=list, init=False, repr=False)

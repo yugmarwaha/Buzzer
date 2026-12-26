@@ -53,7 +53,7 @@ Confirm the response says `healthy` before running pytest. If the target is unre
 python -m pytest tests/integration/ --base-url "$BASE_URL" -q
 ```
 
-Use `--fast` to include timer-expiry cases with two-second questions. The test overlay enables development-only cleanup and shortens host-disconnect grace to three seconds. Host-disconnect tests skip when the grace period exceeds ten seconds.
+Timer-expiry cases run by default with two-second questions. Use `--fast` to shorten the remaining game-flow timers too. The test overlay enables development-only cleanup and shortens host-disconnect grace to three seconds. Host-disconnect tests skip when the grace period exceeds ten seconds.
 
 When done, remove the isolated test containers and volumes, then close the test shell.
 
