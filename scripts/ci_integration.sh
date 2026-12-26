@@ -19,12 +19,18 @@ GRANT ALL PRIVILEGES ON buzzer.* TO 'app_user'@'%';
 SQL
 ) &
 mysql_pid=$!
-docker run -d --name test-redis --network host redis:7.0-alpine redis-server --bind 127.0.0.1 &
-redis_pid=$!
-python -m pip install --disable-pip-version-check -q uv==0.12.7
+wait_for_setup() {
+    local status="$RUNNER_TEMP/$1.status"
+    if ! timeout 45 bash -c 'until test -s "$1"; do sleep 0.1; done' _ "$status" ||
+        [[ $(cat "$status") != 0 ]]; then
+        cat "$RUNNER_TEMP/bootstrap.log" >&2
+        exit 1
+    fi
+}
+wait_for_setup uv
 uv pip install --system -r backend/requirements.txt -r tests/integration/requirements.txt
 wait "$mysql_pid"
-wait "$redis_pid"
+wait_for_setup redis
 timeout 10 bash -c 'until docker exec test-redis redis-cli ping | grep -qx PONG; do sleep 0.1; done'
 
 # Migration cases exclusively use their own randomly named databases.
