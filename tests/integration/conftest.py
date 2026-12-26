@@ -55,6 +55,7 @@ _REPO_ROOT = pathlib.Path(__file__).parent.parent.parent
 # ---------------------------------------------------------------------------
 
 def pytest_addoption(parser):
+    parser.addoption("--shard", help="Run one 1-based slice of the suite, e.g. 2/10")
     parser.addoption(
         "--base-url",
         default="http://localhost:8000",
@@ -71,6 +72,24 @@ def pytest_addoption(parser):
 # ---------------------------------------------------------------------------
 # Simple config fixtures
 # ---------------------------------------------------------------------------
+
+def pytest_collection_modifyitems(config, items):
+    shard = config.getoption("--shard")
+    if shard is None:
+        return
+    try:
+        index, count = map(int, shard.split("/"))
+    except ValueError:
+        raise pytest.UsageError("Expected --shard INDEX/COUNT") from None
+    if not 1 <= index <= count:
+        raise pytest.UsageError("Expected 1 <= INDEX <= COUNT")
+
+    # Interleave tests so the expensive migration cases span all runners.
+    selected = items[index - 1::count]
+    deselected = [item for i, item in enumerate(items) if i % count != index - 1]
+    config.hook.pytest_deselected(items=deselected)
+    items[:] = selected
+
 
 @pytest.fixture(scope="session")
 def base_url(request) -> str:

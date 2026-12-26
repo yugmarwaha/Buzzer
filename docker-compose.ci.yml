@@ -1,0 +1,19 @@
+# Overlay for disposable GitHub runners only. Keep the app and test database
+# isolated per runner, with the same socket and services as local Compose.
+services:
+  backend:
+    build:
+      dockerfile: Dockerfile.ci
+    command: uvicorn app.main:asgi_app --host 0.0.0.0 --port 8000
+  mysql:
+    volumes:
+      - type: tmpfs
+        target: /var/lib/mysql
+    healthcheck:
+      start_interval: 1s
+      interval: 1s
+      retries: 60
+  redis:
+    healthcheck:
+      interval: 1s
+      retries: 30

@@ -83,8 +83,14 @@ docker stop buzzer-test-redis
 ```
 
 CI runs the unit tests with a real Redis on every merge request (`.gitlab-ci.yml`) and pull
-request (`.github/workflows/ci.yml`). The GitHub workflow also starts the compose stack and runs
-the integration tests.
+request (`.github/workflows/ci.yml`). GitHub Actions runs lint, three frontend type checks,
+unit tests and all integration tests in parallel. Each integration runner uses its own
+Compose stack with `docker-compose.ci.yml`. MySQL data lives in memory and is discarded
+when the container stops. Keep this override out of development stacks.
+
+To reproduce one integration job on an isolated test stack, append `--shard 2/10`
+to the integration pytest command for the second of ten jobs. Each job takes every
+tenth test in collection order. Omit the flag to run the full suite locally.
 
 ### Load test
 
