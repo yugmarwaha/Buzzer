@@ -200,12 +200,13 @@ class TestOauth2Callback:
 
 
 def test_guest_token_pairs_share_key_but_keep_distinct_claims():
+    from app.routers.auth import _guest_tokens
     from app.services import auth_service as auth
     from jose import jwt
 
     auth._signing_key.cache_clear()
     tokens = [
-        (uid, auth.create_access_token(uid, "GUEST"), auth.create_refresh_token(uid))
+        (uid, *_guest_tokens(uid, "GUEST"))
         for uid in ("guest-1", "guest-2")
     ]
     info = auth._signing_key.cache_info()

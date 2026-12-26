@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -47,7 +48,16 @@ _auto_private_key: str | None = None
 _auto_public_key: str | None = None
 
 
+_key_lock = threading.Lock()
+
+
 def _ensure_auto_keys() -> None:
+    # Concurrent guest signers must share a single development key pair.
+    with _key_lock:
+        _initialize_auto_keys()
+
+
+def _initialize_auto_keys() -> None:
     global _auto_private_key, _auto_public_key
     if _auto_private_key is not None:
         return

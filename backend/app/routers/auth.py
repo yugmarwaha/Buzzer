@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Annotated
 
@@ -183,6 +184,10 @@ async def exchange_temp(
 # ---------------------------------------------------------------------------
 
 
+def _guest_tokens(user_id: str, role: str) -> tuple[str, str]:
+    return create_access_token(user_id, role), create_refresh_token(user_id)
+
+
 @router.post("/guest")
 @limiter.limit("10/15minutes")
 async def guest_join(
@@ -206,8 +211,10 @@ async def guest_join(
     except ValueError as exc:
         raise ConflictError(str(exc))
 
-    access_token = create_access_token(user.id, user.role)
-    refresh_token = create_refresh_token(user.id)
+    # Keep both signatures off the event loop that serves live quiz sockets.
+    access_token, refresh_token = await asyncio.to_thread(
+        _guest_tokens, user.id, user.role
+    )
     _set_refresh_cookie(response, refresh_token)
 
     logger.info("guest_join", user_id=user.id, room_code=body.room_code.upper())
