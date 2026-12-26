@@ -28,7 +28,11 @@ wait_for_setup() {
     fi
 }
 wait_for_setup uv
-uv pip install --system -r backend/requirements.txt -r tests/integration/requirements.txt
+# Ubuntu 24.04 ships Python 3.12. Keep packages out of the system interpreter.
+uv="$RUNNER_TEMP/tools/bin/uv"
+"$uv" venv --python /usr/bin/python3.12 "$RUNNER_TEMP/buzzer"
+source "$RUNNER_TEMP/buzzer/bin/activate"
+"$uv" pip install -r backend/requirements.txt -r tests/integration/requirements.txt
 wait "$mysql_pid"
 wait_for_setup redis
 timeout 10 bash -c 'until docker exec test-redis redis-cli ping | grep -qx PONG; do sleep 0.1; done'
