@@ -24,7 +24,7 @@ from ..schemas.auth import (
 from ..services.auth_service import (
     authenticate_local,
     create_access_token,
-    create_guest_user,
+    join_guest,
     create_refresh_token,
     create_temp_token,
     decode_token,
@@ -202,11 +202,9 @@ async def guest_join(
         raise ConflictError("This game has already ended")
 
     try:
-        user = await create_guest_user(db, body.display_name, str(body.email))
+        user = await join_guest(db, body.display_name, str(body.email))
     except ValueError as exc:
         raise ConflictError(str(exc))
-
-    await db.commit()
 
     access_token = create_access_token(user.id, user.role)
     refresh_token = create_refresh_token(user.id)

@@ -217,3 +217,51 @@ def test_guest_token_pairs_share_key_but_keep_distinct_claims():
             assert claims["sub"] == uid and claims["token_type"] == kind
             assert claims["exp"] - claims["iat"] == seconds
             assert claims.get("role") == ("GUEST" if kind == "access" else None)
+
+
+@pytest.mark.parametrize("conflict", [False, True])
+async def test_guest_burst_commits_before_return_and_preserves_existing_roles(monkeypatch, conflict):
+    import asyncio
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    from sqlalchemy.exc import IntegrityError
+
+    from app.services import auth_service as auth
+
+    events = []
+
+    @asynccontextmanager
+    async def begin():
+        async def execute(stmt, rows):
+            assert all(row["role"] == "GUEST" for row in rows)
+            events.append(len(rows))
+            if conflict:
+                raise IntegrityError("duplicate", None, ValueError())
+
+        yield SimpleNamespace(execute=execute)
+        events.append("commit")
+
+    monkeypatch.setattr(auth, "AsyncSessionLocal", SimpleNamespace(begin=begin))
+    dbs = [AsyncMock(), AsyncMock()]
+    for role, db in zip(["ADMIN", "GUEST"], dbs):
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = SimpleNamespace(role=role, id="returning")
+        db.execute.return_value = result
+
+    results = await asyncio.gather(
+        *(auth.join_guest(db, str(i), f"G{i}@example.com") for i, db in enumerate(dbs)),
+        return_exceptions=True,
+    )
+    if conflict:
+        assert events == [2]
+        assert isinstance(results[0], ValueError)
+        dbs[0].commit.assert_not_awaited()
+        assert results[1].id == "returning"
+        dbs[1].commit.assert_awaited_once()
+    else:
+        assert events == [2, "commit"]
+        assert results[0].id != results[1].id
+        assert results[0].email == "g0@example.com"
+        for db in dbs:
+            db.execute.assert_not_awaited()

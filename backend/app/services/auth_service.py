@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import base64
+import uuid
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from typing import Literal
@@ -9,10 +11,12 @@ import structlog
 from jose import jwk, jwt
 from jose.backends.base import Key
 from passlib.context import CryptContext
-from sqlalchemy import select
+from sqlalchemy import insert, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
+from ..database import AsyncSessionLocal
 from ..models.user import User
 
 logger = structlog.get_logger()
@@ -173,8 +177,6 @@ async def get_or_create_user_by_netid(
         await db.flush()
         return user
 
-    import uuid
-
     user = User(
         id=str(uuid.uuid4()),
         netid=netid,
@@ -185,6 +187,64 @@ async def get_or_create_user_by_netid(
     await db.flush()
     logger.info("user_created_via_oauth2", netid=netid)
     return user
+
+
+# A bulk INSERT is safe only for fresh addresses. On a uniqueness conflict
+# roll the entire batch back and let each request run the normal role check.
+_pending_guests: dict[
+    asyncio.AbstractEventLoop, tuple[list[User], asyncio.Task[bool]]
+] = {}
+
+
+async def _insert_guests(users: list[User]) -> bool:
+    loop = asyncio.get_running_loop()
+    try:
+        await asyncio.sleep(0.002)
+    finally:
+        if loop in _pending_guests and _pending_guests[loop][0] is users:
+            del _pending_guests[loop]
+    if len(users) == 1:
+        return False
+    try:
+        async with AsyncSessionLocal.begin() as batch:
+            await batch.execute(
+                insert(User.__table__),
+                [
+                    {
+                        "id": u.id,
+                        "email": u.email,
+                        "display_name": u.display_name,
+                        "role": u.role,
+                    }
+                    for u in users
+                ],
+            )
+    except IntegrityError:
+        return False
+    return True
+
+
+async def join_guest(db: AsyncSession, display_name: str, email: str) -> User:
+    """Return only a committed identity, including when another caller disconnects."""
+    loop = asyncio.get_running_loop()
+    user = User(
+        id=str(uuid.uuid4()),
+        email=email.lower(),
+        display_name=display_name,
+        role="GUEST",
+    )
+    if loop not in _pending_guests:
+        users: list[User] = []
+        _pending_guests[loop] = users, asyncio.create_task(_insert_guests(users))
+    users, task = _pending_guests[loop]
+    users.append(user)
+    if len(users) == 64:
+        del _pending_guests[loop]
+    if await asyncio.shield(task):
+        return user
+    existing = await create_guest_user(db, display_name, email)
+    await db.commit()
+    return existing
 
 
 async def create_guest_user(db: AsyncSession, display_name: str, email: str) -> User:
@@ -206,8 +266,6 @@ async def create_guest_user(db: AsyncSession, display_name: str, email: str) -> 
         existing.last_login = datetime.now(timezone.utc)
         await db.flush()
         return existing
-
-    import uuid
 
     user = User(
         id=str(uuid.uuid4()),
