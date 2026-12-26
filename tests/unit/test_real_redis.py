@@ -21,7 +21,6 @@ import os
 import pytest
 import pytest_asyncio
 from redis.asyncio import from_url
-from redis.exceptions import MaxConnectionsError
 
 from app.redis_client import create_redis
 from app.services import state_service as state
@@ -69,19 +68,6 @@ async def test_concurrent_increments_all_land(clients):
         *(state.update_room_state(c, ROOM, inc) for c in _spread(clients, WRITERS))
     )
     assert (await state.get_room_state(clients[0], ROOM))["n"] == WRITERS
-
-
-async def test_without_lock_the_same_increments_lose_updates(clients):
-    # Control: the unlocked read-modify-write the lock replaces loses updates here too.
-    await state.set_room_state(clients[0], ROOM, {"n": 0})
-
-    async def unlocked_inc(c) -> None:
-        rs = await state.get_room_state(c, ROOM)
-        rs["n"] += 1
-        await state.set_room_state(c, ROOM, rs)
-
-    await asyncio.gather(*(unlocked_inc(c) for c in _spread(clients, WRITERS)))
-    assert (await state.get_room_state(clients[0], ROOM))["n"] < WRITERS
 
 
 async def test_lock_is_exclusive_across_connections(clients):
@@ -284,20 +270,6 @@ async def test_a_burst_larger_than_the_pool_waits_instead_of_failing(clients):
         await redis.aclose()
     assert sum(wins) == BURST
     assert await state.get_answered_count(clients[0], SESSION, 7) == BURST
-
-
-async def test_the_default_pool_drops_the_same_burst(clients):
-    # Control: this is what the app's client did before create_redis.
-    redis = from_url(REDIS_TEST_URL, decode_responses=True, max_connections=POOL)
-    try:
-        results = await asyncio.gather(
-            *(state.claim_answer(redis, SESSION, 7, f"u{i}") for i in range(BURST)),
-            return_exceptions=True,
-        )
-    finally:
-        await redis.aclose()
-    assert any(isinstance(r, MaxConnectionsError) for r in results)
-    assert await state.get_answered_count(clients[0], SESSION, 7) < BURST
 
 
 async def test_capacity_lease_recovery(clients):

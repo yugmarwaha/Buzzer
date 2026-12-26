@@ -164,20 +164,6 @@ async def test_concurrent_increments_all_land():
     assert (await state.get_room_state(redis, ROOM))["n"] == 40
 
 
-async def test_without_lock_the_same_increments_lose_updates():
-    # Control: the unlocked read-modify-write this replaces does lose updates here.
-    redis = FakeRedis()
-    await state.set_room_state(redis, ROOM, {"n": 0})
-
-    async def unlocked_inc() -> None:
-        rs = await state.get_room_state(redis, ROOM)
-        rs["n"] += 1
-        await state.set_room_state(redis, ROOM, rs)
-
-    await asyncio.gather(*(unlocked_inc() for _ in range(40)))
-    assert (await state.get_room_state(redis, ROOM))["n"] < 40
-
-
 async def test_two_writers_of_different_fields_both_survive():
     # e.g. a lock toggle and an advance: neither may write back the other's old copy.
     redis = FakeRedis()

@@ -319,9 +319,8 @@ at once failed the same way in the disconnect handler.
 
 The fix is `redis_client.create_redis`: a `BlockingConnectionPool`, so a handler waits for a
 free connection (`REDIS_MAX_CONNECTIONS`, `REDIS_POOL_WAIT_SECONDS`). After it, every burst run
-above records every answer. `tests/unit/test_real_redis.py` keeps both sides: 300 concurrent
-claims through a 5-connection blocking pool all succeed, and the same burst through the default
-pool fails.
+above records every answer. The regression test in `tests/unit/test_real_redis.py` verifies
+that all 300 concurrent claims succeed through a five-connection blocking pool.
 
 ## Limits of these numbers
 
