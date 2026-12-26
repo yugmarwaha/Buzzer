@@ -4,4 +4,4 @@ Neither [development Compose](../docker-compose.yml) nor [load-test Compose](../
 
 Alembic manages the schema. For a fresh development database, start the stack and run `docker compose run --rm backend alembic upgrade head` from the repository root. The load-test backend runs the migration on startup.
 
-For an existing database, review the [migration instructions](../README.md#5-start-the-docker-stack) first. To add sample data after startup, follow [Load the demo quiz](../README.md#load-the-demo-quiz).
+For an existing database, review the [migration instructions](../docs/design-host-admin.md#4-database-and-migration) first. To add sample data after startup, follow [Load the demo quiz](../docs/quiz-guide.md#load-the-demo-quiz).
