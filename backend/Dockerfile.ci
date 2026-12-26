@@ -1,6 +1,0 @@
-# Compose mounts the checkout at /app. Install binary wheels on the runner
-# instead of provisioning a compiler toolchain in every test shard.
-FROM python:3.12-slim
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir uv==0.12.7 && uv pip install --system --no-cache -r requirements.txt

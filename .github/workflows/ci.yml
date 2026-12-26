@@ -77,12 +77,18 @@ jobs:
       - name: Prepare the isolated stack and test client in parallel
         run: |
           sh scripts/ci_stack_env.sh
-          docker compose build backend &
-          build_pid=$!
+          # Share installed packages with the backend without exporting an image.
+          docker run --rm -v "$RUNNER_TEMP/buzzer-venv:/opt/venv" \
+            -v "$PWD/backend:/app:ro" -w /app python:3.12-slim sh -ec '
+            pip install -q uv==0.12.7
+            uv venv /opt/venv
+            uv pip install --compile-bytecode --python /opt/venv/bin/python -r requirements.txt
+          ' &
+          install_pid=$!
           docker compose up -d --wait mysql redis &
           services_pid=$!
           pip install --quiet -r tests/integration/requirements.txt
-          wait "$build_pid"
+          wait "$install_pid"
           wait "$services_pid"
           docker compose up -d --no-build --wait backend
       - name: Migrate and wait for the admin account

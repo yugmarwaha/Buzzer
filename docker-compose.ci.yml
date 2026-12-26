@@ -2,8 +2,13 @@
 # isolated per runner, with the same socket and services as local Compose.
 services:
   backend:
-    build:
-      dockerfile: Dockerfile.ci
+    build: !reset null
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - ${RUNNER_TEMP:?CI only}/buzzer-venv:/opt/venv:ro
+    environment:
+      PATH: /opt/venv/bin:/usr/local/bin:/usr/bin:/bin
     command: uvicorn app.main:asgi_app --host 0.0.0.0 --port 8000
   mysql:
     volumes:
