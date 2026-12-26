@@ -91,12 +91,12 @@ in a fresh child process with third-party libraries preloaded. The hosted runner
 are CI-only. Use the isolated Compose instructions above for local development.
 
 Each integration job splits the migration and live suites separately. To reproduce
-the second of eight jobs on the local test stack, run both commands from the repo root.
+the second of ten jobs on the local test stack, run both commands from the repo root.
 Use the full suite command above to run all cases without sharding.
 
 ```bash
-python -m pytest tests/integration/test_t4_migration.py --base-url "$BASE_URL" --shard 2/8
-python -m pytest tests/integration/ --ignore=tests/integration/test_t4_migration.py --base-url "$BASE_URL" --shard 2/8
+python -m pytest tests/integration/test_t4_migration.py --base-url "$BASE_URL" --shard 2/10
+python -m pytest tests/integration/ --ignore=tests/integration/test_t4_migration.py --base-url "$BASE_URL" --shard 2/10
 ```
 
 The scheduler spreads tests with real timers across runners. Race repetitions

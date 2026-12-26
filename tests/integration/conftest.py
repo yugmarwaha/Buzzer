@@ -68,7 +68,7 @@ _REPO_ROOT = pathlib.Path(__file__).parent.parent.parent
 # ---------------------------------------------------------------------------
 
 def pytest_addoption(parser):
-    parser.addoption("--shard", help="Run one 1-based slice of the suite, e.g. 2/8")
+    parser.addoption("--shard", help="Run one 1-based slice of the suite, e.g. 2/10")
     parser.addoption(
         "--base-url",
         default="http://localhost:8000",
