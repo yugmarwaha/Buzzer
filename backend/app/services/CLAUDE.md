@@ -8,7 +8,9 @@ game/session lifecycle, scoring, Redis-backed live state, and report/CSV generat
 - `__init__.py` — empty, package marker.
 - `auth_service.py` — password hashing (bcrypt), RS256 JWT create/decode (access/refresh/temp
   tokens), one cached parsed signing key per worker, auto-generated ephemeral signing keys when none are configured, user lookup/creation
-  (by username, netid via OAuth2, or guest email).
+  (by username, netid via OAuth2, or guest email). `join_guest` groups up to 64 new
+  identities over 2 ms. A bulk uniqueness conflict rolls back before individual role checks.
+  The route signs both tokens in one thread after the winning transaction commits.
 - `bootstrap.py` — one-time admin-user creation on startup from `ADMIN_USERNAME`/`ADMIN_PASSWORD`,
   retrying until the DB schema exists (migrations applied).
 - `export_service.py` — builds session-score CSVs (raw and Canvas-gradebook) from the

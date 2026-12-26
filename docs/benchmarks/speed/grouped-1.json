@@ -1,0 +1,25 @@
+{
+  "passed": false,
+  "guest_signin": {
+    "statuses": {
+      "ConnectError": 87,
+      "200": 913
+    },
+    "wall_s": 8.283,
+    "successful_per_second": 110.2,
+    "latency": {
+      "count": 1000,
+      "p50_ms": 7248.5,
+      "p95_ms": 8155.2,
+      "p99_ms": 8239.1,
+      "max_ms": 8267.9,
+      "mean_ms": 5413.2
+    },
+    "rooms": 20,
+    "players_per_room": 50,
+    "concurrency": "uncapped"
+  },
+  "problems": [
+    "Guest sign-in failed before gameplay"
+  ]
+}

@@ -47,6 +47,65 @@ A run passes only if all of these hold:
 - Exactly `--over` joins were refused with "This room is full".
 - No client received an `error` event.
 
+## Follow-up burst comparison · December 25, 2026
+
+The goal was a further 10× improvement at 1,000 players. The five-run medians
+show a 1.80× speedup at p50, 1.12× at p95 and 1.35× the answer throughput.
+Full run time improved by 1.4%. These local tests do not establish a 10× gain.
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Answer p50 (ms) | 282.9 | 157.0 | -44.5% |
+| Answer p95 (ms) | 414.6 | 370.2 | -10.7% |
+| Answer p99 (ms) | 442.3 | 388.5 | -12.2% |
+| Answers/s | 1,536.1 | 2,070.1 | +34.8% |
+| Results p95 (ms) | 647.0 | 519.6 | -19.7% |
+| Guest sign-ins/s | 121.8 | 126.2 | +3.6% |
+| Sign-in burst (s) | 8.213 | 7.925 | -3.5% |
+| Full run (s) | 23.82 | 23.48 | -1.4% |
+
+The [raw reports](benchmarks/speed/) compare `bec8488` with `76db315` on
+one worker. Both builds already batch answer writes. Use the command in the
+next section with seeds 1–5 on each revision. We ran seeds 1–3 on the baseline
+then the optimized build, and seeds 4–5 in reverse build order. The driver,
+isolated MySQL and Redis, OrbStack settings, and WebSocket transport stayed
+the same. All 10,000 sign-ins succeeded. All 50,000 answers passed the host
+counter, acknowledgement, room isolation, final score and stored answer checks.
+
+Run `python scripts/compare_bursts.py` from the project root to audit all
+200 room reports and regenerate the table. Compare the median of each metric
+using (after ÷ before − 1) × 100. Per-run p95 was 335.2–629.1 ms before and
+345.6–660.7 ms after. These ranges overlap. Setup, sign-in, socket joins and
+results all contribute to total time. The answer rate covers only the five
+answer windows.
+
+### Implementation and trial runs
+
+| Change | Commit | Where to start |
+| --- | --- | --- |
+| Read room state and the active question together. Fetch player records in one Redis call. | `9f01dad` | `state_service.py` |
+| Encode identical private replies once and send a single host counter per batch. | `7a9d685` | `gateway.py` and `test_answer_races.py` |
+| Insert new guests together. On conflicts, check each existing account’s role separately. | `03bb09b` | `auth_service.py` and `test_auth.py` |
+| Move guest token signing off the event loop that handles live games. | `333bd41` | `backend/app/routers/auth.py` |
+| Load the question snapshot and scores once per room to build private end-of-game recaps. | `76db315` | `game_service.py` and `test_scoring_rules.py` |
+
+Exploratory runs are separate from the comparison. `grouped-1.json` recorded
+87 guest connection errors before gameplay. The unchanged retry
+(`retry-1.json`) passed. `guest-1.json` and `signing-1.json` tested guest
+inserts and signing sequentially. Neither trial transport replaced the default.
+`ws-1.json` used wsproto with the grouped replies. `sans-1.json` used
+websockets-sansio after the signing change. Each is one observation and
+cannot isolate the effect of an individual change.
+
+### Four-worker check
+
+Three additional uncapped runs of the optimized build used the monitored
+Compose stack with four workers on port 8030 (seeds 1–3, `four-*.json`).
+All 15,000 answers passed. Median p50 was 85.3 ms, p95 was 223.2 ms,
+p99 was 245.2 ms and throughput was 2,605.2 answers/s. Median sign-in
+throughput was 162.5 guests/s. There is no matched four-worker baseline
+in this comparison. These measurements are excluded from the table.
+
 ## Answer latency at 1,000 players · December 25, 2026
 
 One worker, 20 rooms × 50 simulated players, five synchronized rounds, no
