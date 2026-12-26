@@ -24,38 +24,39 @@ jobs:
 
   frontend-typecheck:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [host, player, admin]
+    defaults:
+      run:
+        working-directory: frontend/${{ matrix.app }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: |
-          for app in host player admin; do
-            npm install --prefix frontend/$app
-            (cd frontend/$app && npx tsc --noEmit)
-          done
+      - run: npm ci --no-audit --no-fund
+      - run: ./node_modules/.bin/tsc --noEmit
 
   unit-tests:
     runs-on: ubuntu-latest
-    services:
-      redis:
-        image: redis:7.0-alpine
-        ports: ['6379:6379']
-        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
     env:
-      # Enables tests/unit/test_real_redis.py (skipped without it)
-      REDIS_TEST_URL: redis://localhost:6379/15
+      REDIS_TEST_URL: redis://127.0.0.1:6379/15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          cache: pip
-          cache-dependency-path: |
-            backend/requirements.txt
-            tests/integration/requirements.txt
-      - run: pip install --quiet -r backend/requirements.txt -r tests/integration/requirements.txt
-      - run: cd tests/unit && PYTHONPATH=../../backend pytest -q -o log_cli=false
+      - name: Start disposable Redis while installing dependencies
+        run: |
+          docker run -d --name test-redis -p 127.0.0.1:6379:6379 redis:7.0-alpine &
+          redis_pid=$!
+          python -m pip install -q uv
+          uv pip install --system -r backend/requirements.txt -r tests/integration/requirements.txt
+          wait "$redis_pid"
+          timeout 10 bash -c 'until docker exec test-redis redis-cli ping | grep -qx PONG; do sleep 0.2; done'
+      - run: cd tests/unit && PYTHONPATH=../../backend pytest -q -o log_cli=false --durations=5
 
   # Full games over real sockets against the compose stack (backend, MySQL, Redis), the
   # same way the README runs them locally.
